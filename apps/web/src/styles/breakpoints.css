@@ -1,0 +1,58 @@
+/* 断点与触控规范：组件不得写裸像素断点 */
+:root {
+  --bp-phone: 767px;
+  --bp-tablet: 1023px;
+  --touch-min: 44px;
+  --bottom-bar-h: 66px;
+}
+
+.mobile-actionbar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* 触控目标 ≥44×44 */
+  button,
+  .btn,
+  input,
+  select,
+  textarea {
+    min-height: var(--touch-min);
+  }
+  .icon-btn {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+  }
+  .tabs button {
+    min-height: var(--touch-min);
+  }
+
+  /* 底部拇指区操作条，避免长页面回滚到顶部才能确认 */
+  .shell {
+    padding-bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom, 0px) + 16px);
+  }
+  .mobile-actionbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(251, 248, 241, 0.94);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+  }
+  .mobile-actionbar .hint {
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .mobile-actionbar .btn {
+    flex: 0 0 auto;
+    min-width: 132px;
+  }
+}

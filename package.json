@@ -1,0 +1,64 @@
+{
+  "name": "cuoti-feynman-mvp",
+  "private": true,
+  "version": "0.5.0",
+  "type": "module",
+  "description": "错题本 · rdfz.ai 互动课件集成版（宿主身份 + 课件运行时，无自建登录）",
+  "workspaces": [
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,magenta \"pnpm dev:server\" \"pnpm dev:web\"",
+    "dev:server": "pnpm --filter @cuoti/server dev",
+    "dev:web": "pnpm --filter @cuoti/web dev",
+    "build": "node scripts/clean-build.mjs && pnpm --filter @cuoti/web build && pnpm --filter @cuoti/server build && node scripts/build-release.mjs",
+    "typecheck": "pnpm --filter @cuoti/server typecheck",
+    "start": "pnpm --filter @cuoti/server start",
+    "samples": "tsx scripts/gen-samples.ts",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "test:e2e": "tsx scripts/e2e.ts",
+    "test:users": "tsx scripts/e2e-users.ts",
+    "test:live": "tsx scripts/e2e-live.ts",
+    "test:ui": "tsx scripts/qa-ui.ts",
+    "test:errors": "tsx scripts/qa-errors.ts",
+    "fake:upstream": "tsx scripts/fake-upstream.ts",
+    "test:v4": "tsx scripts/qa-v4.ts",
+    "test:ocr": "tsx scripts/verify-ocr.ts",
+    "test:fixes": "tsx scripts/qa-fixes.ts",
+    "test:review": "tsx scripts/qa-review.ts",
+    "test:full": "tsx scripts/qa-full-loop.ts",
+    "test:bench": "tsx scripts/bench-store.ts",
+    "preview:mock": "node scripts/preview-mock.mjs",
+    "preview:mock": "node scripts/preview-mock.mjs",
+    "test:identity": "tsx scripts/qa-identity.ts",
+    "test:identity:host": "tsx scripts/qa-identity-host.ts",
+    "test:bank:host": "tsx scripts/qa-bank-host.ts",
+    "test:bank:import": "tsx scripts/qa-bank-import-host.ts",
+    "test:capture:copy": "tsx scripts/qa-capture-copy-host.ts",
+    "test:pdf": "tsx scripts/qa-pdf-host.ts",
+    "verify:rdfz": "node scripts/verify-rdfz.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "puppeteer-core": "^23.11.1",
+    "sharp": "^0.33.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "错题本",
+    "费曼学习法",
+    "OCR",
+    "KaTeX",
+    "React",
+    "Fastify",
+    "SQLite",
+    "education"
+  ],
+  "packageManager": "pnpm@9.15.4"
+}
