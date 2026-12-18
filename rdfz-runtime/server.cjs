@@ -82,14 +82,14 @@ var require_polyfills = __commonJS({
       fs3.fstatSync = statFixSync(fs3.fstatSync);
       fs3.lstatSync = statFixSync(fs3.lstatSync);
       if (fs3.chmod && !fs3.lchmod) {
-        fs3.lchmod = function(path4, mode, cb) {
+        fs3.lchmod = function(path5, mode, cb) {
           if (cb) process.nextTick(cb);
         };
         fs3.lchmodSync = function() {
         };
       }
       if (fs3.chown && !fs3.lchown) {
-        fs3.lchown = function(path4, uid, gid, cb) {
+        fs3.lchown = function(path5, uid, gid, cb) {
           if (cb) process.nextTick(cb);
         };
         fs3.lchownSync = function() {
@@ -156,9 +156,9 @@ var require_polyfills = __commonJS({
         };
       })(fs3.readSync);
       function patchLchmod(fs4) {
-        fs4.lchmod = function(path4, mode, callback) {
+        fs4.lchmod = function(path5, mode, callback) {
           fs4.open(
-            path4,
+            path5,
             constants.O_WRONLY | constants.O_SYMLINK,
             mode,
             function(err, fd) {
@@ -174,8 +174,8 @@ var require_polyfills = __commonJS({
             }
           );
         };
-        fs4.lchmodSync = function(path4, mode) {
-          var fd = fs4.openSync(path4, constants.O_WRONLY | constants.O_SYMLINK, mode);
+        fs4.lchmodSync = function(path5, mode) {
+          var fd = fs4.openSync(path5, constants.O_WRONLY | constants.O_SYMLINK, mode);
           var threw = true;
           var ret;
           try {
@@ -196,8 +196,8 @@ var require_polyfills = __commonJS({
       }
       function patchLutimes(fs4) {
         if (constants.hasOwnProperty("O_SYMLINK") && fs4.futimes) {
-          fs4.lutimes = function(path4, at, mt, cb) {
-            fs4.open(path4, constants.O_SYMLINK, function(er, fd) {
+          fs4.lutimes = function(path5, at, mt, cb) {
+            fs4.open(path5, constants.O_SYMLINK, function(er, fd) {
               if (er) {
                 if (cb) cb(er);
                 return;
@@ -209,8 +209,8 @@ var require_polyfills = __commonJS({
               });
             });
           };
-          fs4.lutimesSync = function(path4, at, mt) {
-            var fd = fs4.openSync(path4, constants.O_SYMLINK);
+          fs4.lutimesSync = function(path5, at, mt) {
+            var fd = fs4.openSync(path5, constants.O_SYMLINK);
             var ret;
             var threw = true;
             try {
@@ -328,11 +328,11 @@ var require_legacy_streams = __commonJS({
         ReadStream,
         WriteStream
       };
-      function ReadStream(path4, options) {
-        if (!(this instanceof ReadStream)) return new ReadStream(path4, options);
+      function ReadStream(path5, options) {
+        if (!(this instanceof ReadStream)) return new ReadStream(path5, options);
         Stream.call(this);
         var self = this;
-        this.path = path4;
+        this.path = path5;
         this.fd = null;
         this.readable = true;
         this.paused = false;
@@ -377,10 +377,10 @@ var require_legacy_streams = __commonJS({
           self._read();
         });
       }
-      function WriteStream(path4, options) {
-        if (!(this instanceof WriteStream)) return new WriteStream(path4, options);
+      function WriteStream(path5, options) {
+        if (!(this instanceof WriteStream)) return new WriteStream(path5, options);
         Stream.call(this);
-        this.path = path4;
+        this.path = path5;
         this.fd = null;
         this.writable = true;
         this.flags = "w";
@@ -523,14 +523,14 @@ var require_graceful_fs = __commonJS({
       fs4.createWriteStream = createWriteStream;
       var fs$readFile = fs4.readFile;
       fs4.readFile = readFile;
-      function readFile(path4, options, cb) {
+      function readFile(path5, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$readFile(path4, options, cb);
-        function go$readFile(path5, options2, cb2, startTime) {
-          return fs$readFile(path5, options2, function(err) {
+        return go$readFile(path5, options, cb);
+        function go$readFile(path6, options2, cb2, startTime) {
+          return fs$readFile(path6, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$readFile, [path5, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$readFile, [path6, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -540,14 +540,14 @@ var require_graceful_fs = __commonJS({
       }
       var fs$writeFile = fs4.writeFile;
       fs4.writeFile = writeFile;
-      function writeFile(path4, data, options, cb) {
+      function writeFile(path5, data, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$writeFile(path4, data, options, cb);
-        function go$writeFile(path5, data2, options2, cb2, startTime) {
-          return fs$writeFile(path5, data2, options2, function(err) {
+        return go$writeFile(path5, data, options, cb);
+        function go$writeFile(path6, data2, options2, cb2, startTime) {
+          return fs$writeFile(path6, data2, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$writeFile, [path5, data2, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$writeFile, [path6, data2, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -558,14 +558,14 @@ var require_graceful_fs = __commonJS({
       var fs$appendFile = fs4.appendFile;
       if (fs$appendFile)
         fs4.appendFile = appendFile;
-      function appendFile(path4, data, options, cb) {
+      function appendFile(path5, data, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        return go$appendFile(path4, data, options, cb);
-        function go$appendFile(path5, data2, options2, cb2, startTime) {
-          return fs$appendFile(path5, data2, options2, function(err) {
+        return go$appendFile(path5, data, options, cb);
+        function go$appendFile(path6, data2, options2, cb2, startTime) {
+          return fs$appendFile(path6, data2, options2, function(err) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$appendFile, [path5, data2, options2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$appendFile, [path6, data2, options2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -596,31 +596,31 @@ var require_graceful_fs = __commonJS({
       var fs$readdir = fs4.readdir;
       fs4.readdir = readdir;
       var noReaddirOptionVersions = /^v[0-5]\./;
-      function readdir(path4, options, cb) {
+      function readdir(path5, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
-        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path5, options2, cb2, startTime) {
-          return fs$readdir(path5, fs$readdirCallback(
-            path5,
+        var go$readdir = noReaddirOptionVersions.test(process.version) ? function go$readdir2(path6, options2, cb2, startTime) {
+          return fs$readdir(path6, fs$readdirCallback(
+            path6,
             options2,
             cb2,
             startTime
           ));
-        } : function go$readdir2(path5, options2, cb2, startTime) {
-          return fs$readdir(path5, options2, fs$readdirCallback(
-            path5,
+        } : function go$readdir2(path6, options2, cb2, startTime) {
+          return fs$readdir(path6, options2, fs$readdirCallback(
+            path6,
             options2,
             cb2,
             startTime
           ));
         };
-        return go$readdir(path4, options, cb);
-        function fs$readdirCallback(path5, options2, cb2, startTime) {
+        return go$readdir(path5, options, cb);
+        function fs$readdirCallback(path6, options2, cb2, startTime) {
           return function(err, files) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
               enqueue([
                 go$readdir,
-                [path5, options2, cb2],
+                [path6, options2, cb2],
                 err,
                 startTime || Date.now(),
                 Date.now()
@@ -691,7 +691,7 @@ var require_graceful_fs = __commonJS({
         enumerable: true,
         configurable: true
       });
-      function ReadStream(path4, options) {
+      function ReadStream(path5, options) {
         if (this instanceof ReadStream)
           return fs$ReadStream.apply(this, arguments), this;
         else
@@ -711,7 +711,7 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function WriteStream(path4, options) {
+      function WriteStream(path5, options) {
         if (this instanceof WriteStream)
           return fs$WriteStream.apply(this, arguments), this;
         else
@@ -729,22 +729,22 @@ var require_graceful_fs = __commonJS({
           }
         });
       }
-      function createReadStream(path4, options) {
-        return new fs4.ReadStream(path4, options);
+      function createReadStream(path5, options) {
+        return new fs4.ReadStream(path5, options);
       }
-      function createWriteStream(path4, options) {
-        return new fs4.WriteStream(path4, options);
+      function createWriteStream(path5, options) {
+        return new fs4.WriteStream(path5, options);
       }
       var fs$open = fs4.open;
       fs4.open = open;
-      function open(path4, flags, mode, cb) {
+      function open(path5, flags, mode, cb) {
         if (typeof mode === "function")
           cb = mode, mode = null;
-        return go$open(path4, flags, mode, cb);
-        function go$open(path5, flags2, mode2, cb2, startTime) {
-          return fs$open(path5, flags2, mode2, function(err, fd) {
+        return go$open(path5, flags, mode, cb);
+        function go$open(path6, flags2, mode2, cb2, startTime) {
+          return fs$open(path6, flags2, mode2, function(err, fd) {
             if (err && (err.code === "EMFILE" || err.code === "ENFILE"))
-              enqueue([go$open, [path5, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
+              enqueue([go$open, [path6, flags2, mode2, cb2], err, startTime || Date.now(), Date.now()]);
             else {
               if (typeof cb2 === "function")
                 cb2.apply(this, arguments);
@@ -1273,7 +1273,7 @@ var require_mtime_precision = __commonJS({
 var require_lockfile = __commonJS({
   "node_modules/.pnpm/proper-lockfile@4.1.2/node_modules/proper-lockfile/lib/lockfile.js"(exports2, module2) {
     "use strict";
-    var path4 = require("path");
+    var path5 = require("path");
     var fs3 = require_graceful_fs();
     var retry = require_retry2();
     var onExit = require_signal_exit();
@@ -1284,7 +1284,7 @@ var require_lockfile = __commonJS({
     }
     function resolveCanonicalPath(file, options, callback) {
       if (!options.realpath) {
-        return callback(null, path4.resolve(file));
+        return callback(null, path5.resolve(file));
       }
       options.fs.realpath(file, callback);
     }
@@ -1623,7 +1623,7 @@ __export(server_exports, {
 module.exports = __toCommonJS(server_exports);
 var import_node_http = __toESM(require("node:http"), 1);
 var import_promises2 = __toESM(require("node:fs/promises"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 var import_node_crypto2 = require("node:crypto");
 var import_node_stream = require("node:stream");
 var import_node_async_hooks = require("node:async_hooks");
@@ -1640,9 +1640,12 @@ var SNAPSHOT_FILE = "snapshot.json";
 var LOCK_TARGET = ".maintenance";
 var OP_FILE_RE = /^\d{8}T\d{6}\.\d{3}Z(?:\.[A-Za-z0-9_-]+)?\.json$/;
 var LOCK_RETRY_MS = 25;
-var READ_ATTEMPTS = 4;
-var AUTO_COMPACT_MAX_OPERATIONS = 16;
-var AUTO_COMPACT_MAX_BYTES = 256 * 1024;
+var READ_ATTEMPTS = 8;
+var AUTO_COMPACT_MAX_OPERATIONS = 128;
+var AUTO_COMPACT_MAX_BYTES = 1024 * 1024;
+var OP_IO_CONCURRENCY = 32;
+var OP_SIZE_CACHE_MAX_DIRS = 512;
+var opSizeCache = /* @__PURE__ */ new Map();
 function jsonStorePaths(directory) {
   return {
     root: directory,
@@ -1723,7 +1726,7 @@ async function readStoreIncremental(directory, previous, options = {}) {
         files = await listOperationFiles(paths.ops);
         reuse = !!previous && previous.stamp === stamp && previous.operations.every((file, i) => files[i] === file);
         snapshot = reuse ? previous.value : handle ? asRecord(JSON.parse(await handle.readFile({ encoding: "utf8", signal: options.signal })), "snapshot") : {};
-        if (handle && stamp !== snapshotStamp(await handle.stat())) continue;
+        if (!reuse && handle && stamp !== snapshotStamp(await handle.stat())) continue;
       } finally {
         await handle?.close();
       }
@@ -1751,7 +1754,7 @@ async function readStoreIncremental(directory, previous, options = {}) {
       options.signal?.throwIfAborted();
       const stale = errorCode(error) === "ESTALE" || error?.errno === -116;
       if (attempt + 1 < READ_ATTEMPTS && (errorCode(error) === "ENOENT" || stale)) {
-        await sleep(LOCK_RETRY_MS);
+        await sleep(Math.min(LOCK_RETRY_MS * (attempt + 1), 150));
         continue;
       }
       if (stale || errorCode(error) === "ENOENT") {
@@ -1777,19 +1780,29 @@ async function readStore(directory) {
 }
 async function compactStoreThrough(paths, boundary, wait = true) {
   await ensureStore(paths);
+  let ran = false;
   await withMaintenanceLock(paths, async () => {
     const opFiles = await listOperationFiles(paths.ops);
     const compacted = boundary === null ? opFiles : opFiles.filter((fileName) => fileName <= boundary);
     if (compacted.length === 0) return;
     const state = await readJson(paths.snapshot);
-    for (const fileName of compacted) {
-      applyStoreOperationInPlace(state, asOperation(await readJson(import_node_path.default.join(paths.ops, fileName))));
+    for (let index = 0; index < compacted.length; index += OP_IO_CONCURRENCY) {
+      const batch = compacted.slice(index, index + OP_IO_CONCURRENCY);
+      const operations = await Promise.all(
+        batch.map(async (fileName) => asOperation(await readJson(import_node_path.default.join(paths.ops, fileName))))
+      );
+      for (const operation of operations) {
+        applyStoreOperationInPlace(state, operation);
+      }
     }
     await writeJsonAtomic(paths.snapshot, state);
     await Promise.all(compacted.map((fileName) => import_promises.default.unlink(import_node_path.default.join(paths.ops, fileName)).catch((error) => {
       if (errorCode(error) !== "ENOENT") throw error;
     })));
+    opSizeCache.delete(import_node_path.default.resolve(paths.root));
+    ran = true;
   }, wait);
+  return ran;
 }
 function applyStoreOperationInPlace(current, operation) {
   for (const [id, rawPatch] of Object.entries(operation)) {
@@ -1798,9 +1811,14 @@ function applyStoreOperationInPlace(current, operation) {
       continue;
     }
     if (!isRecord(rawPatch)) throw new Error(`json_store_invalid_record_patch:${id}`);
-    const patch = withoutInsert(rawPatch);
+    const patch = withoutControlFlags(rawPatch);
     if (rawPatch.__insert === true) {
       current[id] = patch;
+      continue;
+    }
+    if (rawPatch.__upsert === true) {
+      if (!isRecord(current[id])) current[id] = {};
+      mergeRecordInPlace(current[id], patch);
       continue;
     }
     const currentRecord = current[id];
@@ -1884,35 +1902,77 @@ async function listOperationFiles(opsDir) {
     throw error;
   }
 }
-async function maintainStore(directory) {
+async function maintainStore(directory, knownOperationFiles) {
   const paths = jsonStorePaths(directory);
-  const operationFiles = await listOperationFiles(paths.ops);
+  const cacheKey = import_node_path.default.resolve(directory);
+  const operationFiles = knownOperationFiles ?? await listOperationFiles(paths.ops);
   const boundary = operationFiles.at(-1) ?? null;
-  if (!boundary) return;
+  if (!boundary) {
+    opSizeCache.delete(cacheKey);
+    return false;
+  }
   if (operationFiles.length >= AUTO_COMPACT_MAX_OPERATIONS) {
-    await compactStoreThrough(paths, boundary, false);
-    return;
+    return await compactStoreThrough(paths, boundary, false);
+  }
+  let dirCache = opSizeCache.get(cacheKey);
+  if (dirCache) {
+    opSizeCache.delete(cacheKey);
+    opSizeCache.set(cacheKey, dirCache);
+  } else {
+    if (opSizeCache.size >= OP_SIZE_CACHE_MAX_DIRS) {
+      const oldest = opSizeCache.keys().next().value;
+      if (oldest !== void 0) opSizeCache.delete(oldest);
+    }
+    dirCache = /* @__PURE__ */ new Map();
+    opSizeCache.set(cacheKey, dirCache);
+  }
+  const currentSet = new Set(operationFiles);
+  for (const cachedFile of dirCache.keys()) {
+    if (!currentSet.has(cachedFile)) dirCache.delete(cachedFile);
   }
   let bytes = 0;
+  const uncached = [];
   for (const fileName of operationFiles) {
-    try {
-      bytes += (await import_promises.default.stat(import_node_path.default.join(paths.ops, fileName))).size;
-    } catch (error) {
-      if (errorCode(error) === "ENOENT") continue;
-      throw error;
-    }
-    if (bytes >= AUTO_COMPACT_MAX_BYTES) {
-      await compactStoreThrough(paths, boundary, false);
-      return;
+    const cached = dirCache.get(fileName);
+    if (cached !== void 0) {
+      bytes += cached;
+      if (bytes >= AUTO_COMPACT_MAX_BYTES) {
+        return await compactStoreThrough(paths, boundary, false);
+      }
+    } else {
+      uncached.push(fileName);
     }
   }
+  for (let index = 0; index < uncached.length; index += OP_IO_CONCURRENCY) {
+    const batch = uncached.slice(index, index + OP_IO_CONCURRENCY);
+    const sizes = await Promise.all(
+      batch.map(async (fileName) => {
+        try {
+          return (await import_promises.default.stat(import_node_path.default.join(paths.ops, fileName))).size;
+        } catch (error) {
+          if (errorCode(error) === "ENOENT") return void 0;
+          throw error;
+        }
+      })
+    );
+    for (let j = 0; j < batch.length; j += 1) {
+      const size = sizes[j];
+      if (size === void 0) continue;
+      dirCache.set(batch[j], size);
+      bytes += size;
+    }
+    if (bytes >= AUTO_COMPACT_MAX_BYTES) {
+      return await compactStoreThrough(paths, boundary, false);
+    }
+  }
+  return false;
 }
 async function readJson(filePath) {
   return JSON.parse(await import_promises.default.readFile(filePath, "utf8"));
 }
 async function writeJsonAtomic(filePath, value) {
   const tempPath = `${filePath}.${(0, import_node_crypto.randomUUID)()}.tmp`;
-  await writeSyncedFile(tempPath, `${JSON.stringify(value, null, 2)}
+  await writeSyncedFile(tempPath, `${JSON.stringify(value)}
 `);
   await import_promises.default.rename(tempPath, filePath);
 }
@@ -1931,17 +1991,19 @@ function mergeRecordInPlace(current, patch) {
       delete current[key];
       continue;
     }
-    const previous = current[key];
-    if (isRecord(previous) && isRecord(value)) {
-      mergeRecordInPlace(previous, value);
+    if (isRecord(value)) {
+      const previous = current[key];
+      const target = isRecord(previous) ? previous : current[key] = {};
+      mergeRecordInPlace(target, value);
       continue;
     }
     current[key] = value;
   }
 }
-function withoutInsert(value) {
+function withoutControlFlags(value) {
   const rest = { ...value };
   delete rest.__insert;
+  delete rest.__upsert;
   return rest;
 }
 function validateOperation(value) {
@@ -1969,17 +2031,32 @@ function sleep(ms) {
 }
 
 // ensembles/lesson/shared/application-data-scope.ts
-var import_node_path2 = __toESM(require("node:path"), 1);
-var segment = (value) => {
+var import_node_path3 = __toESM(require("node:path"), 1);
+
+// src/ensemble/class-data-root.ts
+var import_node_path2 = __toESM(require("node:path"));
+function segment(value) {
+  if (!/^[-a-zA-Z0-9_]+$/.test(value)) throw Error("application_data_scope_invalid");
+  return value;
+}
+function classResourceDataRoot(namespace, appData, schoolId, sourceId) {
+  return import_node_path2.default.join(appData, segment(schoolId), namespace + "-data", segment(sourceId));
+}
+function classDataRoot(namespace, appData, schoolId, sourceId, classId) {
+  return import_node_path2.default.join(classResourceDataRoot(namespace, appData, schoolId, sourceId), "classes", segment(classId));
+}
+
+// ensembles/lesson/shared/application-data-scope.ts
+var segment2 = (value) => {
   if (!/^[-a-zA-Z0-9_]+$/.test(value)) throw Error("application_data_scope_invalid");
   return value;
 };
 function applicationDataRoot(input) {
-  segment(input.sourceId);
-  segment(input.schoolId);
-  if (input.mode === "shared") return import_node_path2.default.join(input.sourceRoot, "shared-data");
+  segment2(input.sourceId);
+  segment2(input.schoolId);
+  if (input.mode === "shared") return import_node_path3.default.join(input.sourceRoot, "shared-data");
   if (!input.classId) throw Error("application_class_required");
-  return import_node_path2.default.join(input.schoolRoot, segment(input.schoolId), "lesson-data", segment(input.sourceId), "classes", segment(input.classId));
+  return classDataRoot("lesson", input.schoolRoot, input.schoolId, input.sourceId, input.classId);
 }
 function validateApplicationDataScope(context, sourceId, sourceRoot, schoolRoot) {
   const scope = context.dataScope;
@@ -2093,7 +2170,7 @@ function services(requestId) {
 }
 var types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".pdf": "application/pdf", ".wasm": "application/wasm" };
 function startLessonApplication(handler) {
-  const root = import_node_path3.default.resolve("public"), prefix = "/lesson-app/" + process.env.RDFZ_LESSON_ID;
+  const root = import_node_path4.default.resolve("public"), prefix = "/lesson-app/" + process.env.RDFZ_LESSON_ID;
   const token = process.env.RDFZ_APPLICATION_TOKEN;
   if (!token) throw Error("application_host_required");
   const server = import_node_http.default.createServer(async (req, res) => {
@@ -2136,8 +2213,8 @@ function startLessonApplication(handler) {
         res.writeHead(405).end();
         return;
       }
-      const file = import_node_path3.default.resolve(root, relative || "index.html");
-      if (file !== root && !file.startsWith(root + import_node_path3.default.sep)) {
+      const file = import_node_path4.default.resolve(root, relative || "index.html");
+      if (file !== root && !file.startsWith(root + import_node_path4.default.sep)) {
         res.writeHead(400).end();
         return;
       }
@@ -2146,7 +2223,17 @@ function startLessonApplication(handler) {
         res.writeHead(404).end();
         return;
       }
-      const range = String(req.headers.range ?? "").match(/^bytes=(\d+)-(\d*)$/);
+      const ext = import_node_path4.default.extname(file).toLowerCase();
+      const etag = `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+      const isHtml = ext === ".html" || ext === ".htm";
+      const cacheControl = isHtml ? "private, no-store" : "public, max-age=3600";
+      const rangeHeader = req.headers.range;
+      if (!rangeHeader && typeof req.headers["if-none-match"] === "string" && req.headers["if-none-match"].split(",").some((p) => p.trim() === etag || p.trim() === `W/${etag}`)) {
+        res.writeHead(304, { "ETag": etag, "Cache-Control": cacheControl });
+        res.end();
+        return;
+      }
+      const range = String(rangeHeader ?? "").match(/^bytes=(\d+)-(\d*)$/);
       let start = 0, end = stat.size - 1, status = 200;
       if (range) {
         start = Number(range[1]);
@@ -2157,7 +2244,7 @@ function startLessonApplication(handler) {
         }
         status = 206;
       }
-      const headers = { "Content-Type": types[import_node_path3.default.extname(file)] ?? "application/octet-stream", "Content-Length": String(end - start + 1), "Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" };
+      const headers = { "Content-Type": types[ext] ?? "application/octet-stream", "Content-Length": String(end - start + 1), "Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "ETag": etag, "Cache-Control": cacheControl };
       if (range) headers["Content-Range"] = `bytes ${start}-${end}/${stat.size}`;
       res.writeHead(status, headers);
       if (req.method === "HEAD") {

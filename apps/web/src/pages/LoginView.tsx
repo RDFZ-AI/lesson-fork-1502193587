@@ -22,9 +22,9 @@ export function LoginView({ onAuthed }: { onAuthed: (user: PublicUser) => void }
       <h2>确认学生身份</h2>
       <p className="hint">使用当前宿主身份进入自己的错题本。无需注册课件账号或输入课件密码。</p>
       <button className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => void login()}>
-        {busy && <Spinner />} 登录或选择身份
+        {busy && <Spinner />} 学生登录
       </button>
-      <Banner tone="info">关闭身份选择框后仍可留在本页，之后可再次点击登录。旧课件账号的数据不会按姓名或邮箱自动迁入。</Banner>
+      <Banner tone="info">关闭身份选择框后仍可留在本页，之后可再次点击登录。本机匿名草稿与服务端已登录记录分开保存，不自动认领；请先登录再上传、识别或保存成绩。旧课件账号的数据不会按姓名或邮箱自动迁入。</Banner>
     </section>
     <aside className="auth-side">
       <h2>一道错题，四步走完</h2>
