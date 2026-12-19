@@ -45,18 +45,12 @@ runtime.startLessonApplication(async (input) => lessonRequests.run(input, async 
       input.request.headers.forEach((value, name) => {
         if (!['host', 'content-length', 'authorization'].includes(name)) headers[name] = value
       })
-      // fastify 4.29 的 inject 重载会把返回类型解析成「回调链 & Promise」的交叉类型，
-      // 这里按 light-my-request 的实际返回结构断言一次，避免 statusCode/rawPayload 丢失类型。
-      const result = (await app.inject({
-        method: input.request.method as never,
+      const result = await app.inject({
+        method: input.request.method as 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS',
         url: pathname + new URL(input.request.url).search,
         headers,
         payload: await readBody(input.request),
-      })) as unknown as {
-        statusCode: number
-        headers: Record<string, string | string[] | undefined>
-        rawPayload: Buffer
-      }
+      })
       input.request.signal.throwIfAborted()
       const responseHeaders = new Headers()
       for (const [name, value] of Object.entries(result.headers)) {
@@ -73,9 +67,10 @@ runtime.startLessonApplication(async (input) => lessonRequests.run(input, async 
     }
     if (input.request.method === 'GET' && publicGets.has(pathname)) return await dispatch()
     requireUser()
-    const root = input.context.dataScope!.dataRoot
-    // 文件、数据库及模型工作均在同一个有效请求和作用域内；健康检查不经过这里。
-    return await runtime.withStoreWriteLock(root, () => withRepository(root, dispatch))
+    const root = input.context.dataScope?.dataRoot
+    if (!root) throw new ApiError(403, 'DATA_SCOPE_REQUIRED', '数据操作缺少有效作用域')
+    // withRepository 只在读取快照和合并落盘时获取写锁；业务与模型调用在锁外运行。
+    return await withRepository(root, dispatch)
   } catch (error) {
     if (error instanceof ApiError) return json({ error: { code: error.code, message: error.message, hint: error.hint ?? null } }, error.status)
     if (input.request.signal.aborted) return json({ error: { code: 'CANCELLED', message: '请求已取消' } }, 499)
