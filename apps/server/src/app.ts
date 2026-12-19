@@ -12,8 +12,11 @@ import feynmanRoutes from './routes/feynman'
 import ledgerRoutes from './routes/ledger'
 import asrRoutes from './routes/asr'
 import exportRoutes from './routes/export'
+import archiveRoutes from './routes/archive'
 import pdfRoutes from './routes/pdf'
 import adminBankRoutes from './routes/admin-bank'
+import keysRoutes from './routes/keys'
+import v1Routes from './routes/v1'
 
 /**
  * 只负责装配 Fastify 实例：中间件、错误映射、路由。
@@ -21,8 +24,11 @@ import adminBankRoutes from './routes/admin-bank'
  * 与 index.ts 分开的原因：index.ts 在模块顶层就会调用
  * runtime.startLessonApplication()，import 它等于启动宿主应用。
  * 测试、脚本需要的是「同一套路由」，不是「再启动一个课件」。
+ *
+ * standalone=true：独立模型 API 入口（api-server.ts），只暴露 /api/keys 与 /v1/*，
+ * 不注册任何依赖宿主请求上下文的业务路由。
  */
-export async function buildApp(opts: { logger?: boolean | object } = {}): Promise<FastifyInstance> {
+export async function buildApp(opts: { logger?: boolean | object; standalone?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger === undefined ? logger : opts.logger,
     bodyLimit: 16 * 1024 * 1024,
@@ -45,6 +51,13 @@ export async function buildApp(opts: { logger?: boolean | object } = {}): Promis
     reply.code(500).send({ error: { code: 'INTERNAL', message: '服务内部错误，请重试' } })
   })
 
+  if (opts.standalone) {
+    await app.register(keysRoutes)
+    await app.register(v1Routes)
+    await app.ready()
+    return app
+  }
+
   await app.register(authRoutes)
   await app.register(metaRoutes)
   await app.register(flowRoutes)
@@ -55,8 +68,11 @@ export async function buildApp(opts: { logger?: boolean | object } = {}): Promis
   await app.register(ledgerRoutes)
   await app.register(asrRoutes)
   await app.register(exportRoutes)
+  await app.register(archiveRoutes)
   await app.register(pdfRoutes)
   await app.register(adminBankRoutes)
+  await app.register(keysRoutes)
+  await app.register(v1Routes)
   await app.ready()
 
   return app

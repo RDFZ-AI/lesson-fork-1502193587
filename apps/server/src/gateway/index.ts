@@ -66,10 +66,10 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
   }
 }
 export function gatewayMode() {
-  const direct = (['ocr', 'vision', 'reason', 'feynman', 'feynman_probe'] as const).some((role) => providerFor(role))
+  const direct = env.modelMode !== 'platform' && (['ocr', 'vision', 'reason', 'feynman', 'feynman_probe'] as const).some((role) => providerFor(role))
   return {
     mode: 'live',
-    provider: direct ? '硅基流动 / 智谱（直连）' : '宿主模型服务',
+    provider: direct ? (env.modelMode === 'direct' ? '直连模型（硅基流动 / 智谱）' : '直连模型（硅基流动 / 智谱），失败回退平台') : '宿主模型服务',
     models: {
       ocr: modelForRole('ocr'),
       vision: modelForRole('vision'),

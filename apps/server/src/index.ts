@@ -1,4 +1,5 @@
 import { buildApp } from './app'
+import { env } from './env'
 import { runtime, lessonRequests, withDataRoot, withRequestIdentity } from './host'
 import { withRepository, closeRepositories } from './store/db'
 import { requireUser } from './auth'
@@ -42,7 +43,10 @@ runtime.startLessonApplication(async (input) => lessonRequests.run(input, async 
   }
   try {
     // 本地账号令牌（Authorization: Bearer）优先；没有时再用宿主注入的 student 身份。
-    const localUser = resolveLocalUserFromAuthHeader(input.request.headers.get('authorization'))
+    // AUTH_MODE=platform 时完全停用本地令牌解析，只认宿主身份。
+    const localUser = env.authMode === 'local+platform'
+      ? resolveLocalUserFromAuthHeader(input.request.headers.get('authorization'))
+      : null
     return await withRequestIdentity(localUser, async () => {
       const dispatch = async () => {
         input.request.signal.throwIfAborted()

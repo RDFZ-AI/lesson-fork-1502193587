@@ -281,10 +281,15 @@ export async function submitRound(
   answerText: string,
   inputMode: 'text' | 'voice',
   trace: CallTrace[] = [],
+  opts: { utteranceId?: string | null } = {},
 ): Promise<SubmitResult> {
   const s = repo.getSession(sessionId)
   if (!s || s.owner_id !== ownerId) throw new Error('SESSION_NOT_FOUND')
   if (s.finished_at) throw new Error('SESSION_FINISHED')
+  if (opts.utteranceId) {
+    const u = repo.getAsrUtterance(opts.utteranceId)
+    if (!u || u.owner_id !== ownerId) throw new Error('UTTERANCE_NOT_FOUND')
+  }
 
   const rounds = repo.listRounds(sessionId)
   const round = rounds.find((r) => !r.a_text)
@@ -306,6 +311,7 @@ export async function submitRound(
   repo.updateRound(round.round_id, {
     a_text: answer,
     input_mode: inputMode,
+    ...(opts.utteranceId ? { audio_ref: opts.utteranceId } : {}),
     jargon_flag: jargonFlag,
     score:
       score.concept < 0

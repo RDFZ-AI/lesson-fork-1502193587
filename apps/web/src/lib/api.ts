@@ -15,6 +15,13 @@ export interface AccountCheck {
   hint: string
 }
 export interface AuthSession { access_token: string; user: PublicUser }
+export type ApiScope = 'chat' | 'ocr' | 'asr' | 'usage:read'
+export interface ApiKeySummary {
+  key_id: string; name: string; prefix: string; scopes: ApiScope[]; models: string[] | null
+  rpm: number; tpm: number; daily_tokens: number
+  expires_at: string | null; revoked_at: string | null; created_at: string; last_used_at: string | null
+}
+export interface ApiKeyCreated { key: ApiKeySummary; secret: string }
 
 const AUTH_TOKEN_KEY = 'cuoti_auth_token'
 export function getAuthToken(): string {
@@ -98,6 +105,11 @@ export const api = {
     request<AuthSession>('/auth/first-login', { method: 'POST', body: JSON.stringify(payload) }),
   login: (payload: { account: string; password: string }) =>
     request<AuthSession>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  listApiKeys: () => request<{ keys: ApiKeySummary[] }>('/keys'),
+  createApiKey: (payload: { name: string; scopes?: ApiScope[]; models?: string[] | null; expires_in_days?: number; rpm?: number; tpm?: number; daily_tokens?: number }) =>
+    request<ApiKeyCreated>('/keys', { method: 'POST', body: JSON.stringify(payload) }),
+  revokeApiKey: (keyId: string) =>
+    request<{ ok: boolean }>(`/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' }),
   upload(file: Blob, filename: string, opts: { sampleId?: string | null; phash: string; isExam: boolean; cropped?: boolean }, onProgress?: (pct: number) => void): Promise<any> {
     const epoch = identityVersion(), signal = identitySignal()
     return new Promise((resolve, reject) => {

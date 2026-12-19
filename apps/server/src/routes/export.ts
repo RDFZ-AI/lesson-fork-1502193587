@@ -24,9 +24,10 @@ export default async function exportRoutes(app: FastifyInstance) {
 
     return {
       exported_at: new Date().toISOString(),
-      version: 1,
+      version: 2,
       user: { user_id: user.user_id, email: user.email, display_name: user.display_name },
       gradings,
+      asr: repo.listAsrUtterances(user.user_id, { limit: 1000 }),
       copies: gradings
         .map((g) => repo.listCopyAttempts(user.user_id, g.task_id))
         .flat()
@@ -50,7 +51,7 @@ export default async function exportRoutes(app: FastifyInstance) {
           rounds: repo.listRounds(s.session_id).map((r) => ({ ...r, q_text: '' })),
         })),
       ),
-      note: '图片以 /api/images/<image_id> 按当前身份鉴权拉取；本次导出不含追问原文与模型密钥。',
+      note: '图片以 /api/images/<image_id> 按当前身份鉴权拉取；本次导出含 ASR 转写记录（不含原始音频文件）；追问原文内部评分依据不随导出外泄；不含模型密钥。',
     }
   })
 }

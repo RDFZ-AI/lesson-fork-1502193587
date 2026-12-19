@@ -38,7 +38,13 @@
     "test:bank:import": "tsx scripts/qa-bank-import-host.ts",
     "test:capture:copy": "tsx scripts/qa-capture-copy-host.ts",
     "test:pdf": "tsx scripts/qa-pdf-host.ts",
-    "verify:rdfz": "node scripts/verify-rdfz.mjs"
+    "verify:rdfz": "node scripts/verify-rdfz.mjs",
+    "start:api": "pnpm --filter @cuoti/server api",
+    "archive:snapshot": "tsx scripts/archive-snapshot.ts",
+    "test:archive": "tsx scripts/qa-archive.ts",
+    "test:api:gateway": "tsx scripts/qa-api-gateway.ts",
+    "test:modes": "tsx scripts/qa-mode-switch.ts",
+    "archive:prune": "tsx scripts/archive-prune.ts"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

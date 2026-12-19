@@ -50,6 +50,18 @@ export interface FeynmanRoundRec {
   input_mode: 'text' | 'voice' | null; round_kind: 'ask' | 'reask'; reask_of: string | null; probe_type: string | null
   jargon_flag: boolean; score: { concept: number; condition: number; causality: number; completeness: number } | null
   verdict: string | null; effective_verdict: string | null; gap: string | null; created_at: string
+  /** 语音作答对应的 ASR 转写记录 id（asr_utterances.utterance_id） */
+  audio_ref?: string | null
+}
+export interface AsrUtteranceRec {
+  utterance_id: string; owner_id: string
+  text: string; model: string
+  input_mode: 'voice'
+  mime: string; bytes: number; sha256: string
+  audio_blob_key: string | null; audio_file: string | null
+  source: 'feynman' | 'standalone'
+  session_id: string | null; round_id: string | null
+  created_at: string; archived_at: string | null
 }
 export interface ReviewStateRec {
   owner_id: string; scope: 'question' | 'node'; target_id: string; state: 'pending' | 'reviewing' | 'mastered'
@@ -86,6 +98,7 @@ const tableKeys: Record<string, string[]> = {
   review_schedules: ['grade_task_id'], review_attempts: ['attempt_id'], feynman_sessions: ['session_id'],
   feynman_rounds: ['round_id'], review_states: ['owner_id', 'scope', 'target_id'], pdf_records: ['pdf_id'],
   batches: ['batch_id'], batch_candidates: ['cand_id'], copy_attempts: ['copy_id'], feynman_probes: ['probe_id'],
+  asr_utterances: ['utterance_id'],
 }
 const tables = Object.keys(tableKeys)
 function rowKey(table: string, row: any): string {
@@ -312,6 +325,13 @@ class Repo {
   insertRound(rec: FeynmanRoundRec) { this.tx(() => this.data.feynman_rounds.push({ ...rec })) }
   updateRound(id: string, patch: Partial<FeynmanRoundRec>) { this.patch('feynman_rounds', 'round_id', id, patch) }
   listRounds(id: string): FeynmanRoundRec[] { return this.data.feynman_rounds.filter((r: FeynmanRoundRec) => r.session_id === id).sort((a: FeynmanRoundRec, b: FeynmanRoundRec) => a.idx - b.idx) }
+  insertAsrUtterance(rec: AsrUtteranceRec) { this.tx(() => this.data.asr_utterances.push({ ...rec })) }
+  getAsrUtterance(id: string): AsrUtteranceRec | undefined { return this.byId('asr_utterances', 'utterance_id', id) }
+  listAsrUtterances(owner: string, opts: { limit?: number } = {}): AsrUtteranceRec[] {
+    const limit = Math.min(1000, Math.max(1, opts.limit ?? 100))
+    return this.data.asr_utterances.filter((r: AsrUtteranceRec) => r.owner_id === owner)
+      .sort((a: AsrUtteranceRec, b: AsrUtteranceRec) => b.created_at.localeCompare(a.created_at)).slice(0, limit)
+  }
   upsertState(rec: ReviewStateRec) {
     this.tx(() => {
       const row = this.data.review_states.find((r: ReviewStateRec) => r.owner_id === rec.owner_id && r.scope === rec.scope && r.target_id === rec.target_id)

@@ -153,6 +153,17 @@ function tokenSecret(): string {
   }
 }
 
+/** 本地账号令牌签名密钥（也是 API Key 哈希 pepper 的兜底来源） */
+export function authSecretValue(): string {
+  return tokenSecret()
+}
+
+/** 按 user_id（不带 local: 前缀的内部 id）查账号，用于 API Key 归属展示 */
+export function findLocalAccount(userId: string): AccountRec | undefined {
+  const internal = userId.replace(/^local:/, '')
+  return readStore().accounts.find((item) => item.user_id === internal)
+}
+
 export function publicUserOf(rec: AccountRec): PublicUser {
   return { user_id: `local:${rec.user_id}`, email: rec.account, display_name: rec.display_name }
 }

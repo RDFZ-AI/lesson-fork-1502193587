@@ -20,6 +20,22 @@ function envSec(name: string, fallback: number): number {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value > 0 ? value : fallback
 }
+/** 兼容旧开关：MODEL_MODE 优先；DIRECT_MODELS=0 等价 MODEL_MODE=platform */
+function resolveModelMode(): 'auto' | 'direct' | 'platform' {
+  const raw = envStr('MODEL_MODE')
+  if (raw === 'auto' || raw === 'direct' || raw === 'platform') return raw
+  return envStr('DIRECT_MODELS', '1') === '0' ? 'platform' : 'auto'
+}
+/** 归档默认目录：有学校数据根时放学校数据卷下，否则 data/archive */
+function defaultArchiveRoot(): string {
+  const schoolRoot = envStr('RDFZ_SCHOOL_DATA_ROOT')
+  if (schoolRoot) {
+    const lessonId = (envStr('RDFZ_LESSON_ID') || 'default').replace(/[^a-zA-Z0-9_-]/g, '_')
+    return path.resolve(schoolRoot, 'lesson-archive', lessonId)
+  }
+  return path.join(APP_ROOT, 'data', 'archive')
+}
+const modelMode = resolveModelMode()
 export const PUBLIC_SAMPLE_DIR = path.resolve('public', 'samples')
 // 题库位置：发布包内自带一份（build 时复制到入口目录），源码态用仓库根 assets/bank。
 // 这样宿主只复制 build/server/dist 就能加载题库，不再依赖工作目录或外置文件。
@@ -31,8 +47,27 @@ export const env = {
   // PaddleOCR-VL 单次请求常见 30–70s，超时过短会误判失败
   ocrTimeoutSec: envSec('OCR_TIMEOUT_SEC', 150),
   visionTimeoutSec: envSec('VISION_TIMEOUT_SEC', 150),
-  /** 直连模型总开关：0 时只走宿主平台模型（宿主自带模型服务时用） */
-  directModels: envStr('DIRECT_MODELS', '1') !== '0',
+  /** 直连模型总开关：等价于 modelMode !== 'platform'（保留给旧代码引用） */
+  directModels: modelMode !== 'platform',
+  /** 模型模式：auto（有直连走直连，否则/失败回退平台）| direct（只走直连）| platform（只走平台模型） */
+  modelMode,
+  /** 身份模式：local+platform（默认，保留本地账号）| platform（仅 rdfz.ai 学生身份） */
+  authMode: (envStr('AUTH_MODE') === 'platform' ? 'platform' : 'local+platform') as 'platform' | 'local+platform',
+  /** 数据存档 */
+  archiveMode: envStr('ARCHIVE_MODE', '1') !== '0',
+  archiveRoot: path.resolve(APP_ROOT, envStr('ARCHIVE_ROOT') || defaultArchiveRoot()),
+  asrArchive: envStr('ASR_ARCHIVE', '1') !== '0',
+  asrKeepDays: Math.max(0, Number(envStr('ASR_ARCHIVE_KEEP_DAYS', '180')) || 0), // 0 = 永久
+  /** 外部模型 API 独立入口 */
+  apiHost: envStr('API_HOST', '127.0.0.1'),
+  apiPort: envSec('API_PORT', 8788),
+  /** API Key 哈希 pepper；留空时用 authSecretValue() 兜底 */
+  apiKeyPepper: envStr('API_KEY_PEPPER'),
+  /** 模型网关策略 */
+  gatewayHealthCacheMs: envSec('GATEWAY_HEALTH_CACHE_MS', 60000),
+  gatewayMaxRetries: Math.max(0, Number(envStr('GATEWAY_MAX_RETRIES', '1')) || 0),
+  gatewayBreakerThreshold: envSec('GATEWAY_BREAKER_THRESHOLD', 5),
+  gatewayBreakerCooldownMs: envSec('GATEWAY_BREAKER_COOLDOWN_MS', 30000),
   /** 本地账号令牌签名密钥；留空时使用 <LOCAL_DATA_ROOT>/auth-secret 落盘随机串 */
   authSecret: envStr('AUTH_SECRET') || envStr('JWT_SECRET'),
   siliconflow: {
@@ -101,6 +136,12 @@ export function getUploadDir(): string {
  */
 export function getPdfDir(): string {
   const dir = path.join(currentDataRoot(), 'pdf')
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+/** 语音原文件目录：按数据作用域隔离（<dataRoot>/audio），转写记录里保存相对文件名 */
+export function getAudioDir(): string {
+  const dir = path.join(currentDataRoot(), 'audio')
   fs.mkdirSync(dir, { recursive: true })
   return dir
 }

@@ -13,6 +13,8 @@ import http from 'node:http'
 let visionCalls = 0
 let ocrCalls = 0
 let reasonCalls = 0
+let audioCalls = 0
+let streamCalls = 0
 
 function reply(res: http.ServerResponse, code: number, body: unknown) {
   const text = JSON.stringify(body)
@@ -71,7 +73,16 @@ const REASON_JSON = JSON.stringify({
 
 const server = http.createServer((req, res) => {
   if (req.url === '/_stats') {
-    return reply(res, 200, { ocrCalls, visionCalls, reasonCalls })
+    return reply(res, 200, { ocrCalls, visionCalls, reasonCalls, audioCalls, streamCalls })
+  }
+  // 语音转写桩：不解析 multipart，直接返回固定文本
+  if (req.url === '/v1/audio/transcriptions' && req.method === 'POST') {
+    req.resume()
+    req.on('end', () => {
+      audioCalls++
+      reply(res, 200, { text: '这是模拟转写文本' })
+    })
+    return
   }
 
   let body = ''
@@ -89,6 +100,17 @@ const server = http.createServer((req, res) => {
     // 探活请求（max_tokens=1）直接成功，不计入重试计数
     if (payload.max_tokens === 1) {
       return reply(res, 200, chat('pong'))
+    }
+
+    if (payload.stream === true) {
+      streamCalls++
+      res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache' })
+      const base = { id: 'chatcmpl_stream', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model }
+      res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { content: '流式' }, finish_reason: null }] })}\n\n`)
+      res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta: { content: '回复' }, finish_reason: null }] })}\n\n`)
+      res.write('data: [DONE]\n\n')
+      res.end()
+      return
     }
 
     if (isZhipu) {

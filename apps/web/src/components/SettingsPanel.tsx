@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { api, type ModelsHealth, type PublicUser } from '../lib/api'
+import { useEffect, useState } from 'react'
+import { api, type ApiKeySummary, type ApiScope, type ModelsHealth, type PublicUser } from '../lib/api'
 import { Modal } from './Modal'
 import { Badge, Banner, Spinner } from './ui'
 
@@ -11,6 +11,64 @@ export function SettingsPanel({ open, onClose, user, onLogout }: {
   const [error, setError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [keys, setKeys] = useState<ApiKeySummary[] | null>(null)
+  const [keysError, setKeysError] = useState<string | null>(null)
+  const [keysBusy, setKeysBusy] = useState(false)
+  const [keyName, setKeyName] = useState('')
+  const [keyScopes, setKeyScopes] = useState<ApiScope[]>(['chat'])
+  const [keyExpires, setKeyExpires] = useState('90')
+  const [createdSecret, setCreatedSecret] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    api.listApiKeys()
+      .then((data) => { if (!cancelled) { setKeys(data.keys); setKeysError(null) } })
+      .catch((e) => { if (!cancelled) setKeysError(e instanceof Error ? e.message : '密钥列表加载失败') })
+    return () => { cancelled = true }
+  }, [open])
+
+  function toggleScope(scope: ApiScope) {
+    setKeyScopes((prev) => (prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope]))
+  }
+
+  async function createKey() {
+    const name = keyName.trim()
+    if (!name) { setKeysError('请输入密钥名称'); return }
+    if (!keyScopes.length) { setKeysError('至少选择一个权限'); return }
+    setKeysBusy(true)
+    setKeysError(null)
+    try {
+      const res = await api.createApiKey({ name, scopes: keyScopes, expires_in_days: Number(keyExpires) || 90 })
+      setCreatedSecret(res.secret)
+      setCopied(false)
+      setKeyName('')
+      setKeys((prev) => [res.key, ...(prev ?? [])])
+    } catch (e) {
+      setKeysError(e instanceof Error ? e.message : '创建密钥失败')
+    } finally {
+      setKeysBusy(false)
+    }
+  }
+
+  async function revokeKey(keyId: string) {
+    if (!window.confirm('吊销后使用该密钥的请求会立即失败，确认吊销？')) return
+    setKeysError(null)
+    try {
+      await api.revokeApiKey(keyId)
+      setKeys((prev) => (prev ?? []).map((k) => (k.key_id === keyId ? { ...k, revoked_at: new Date().toISOString() } : k)))
+    } catch (e) {
+      setKeysError(e instanceof Error ? e.message : '吊销密钥失败')
+    }
+  }
+
+  function copySecret() {
+    if (!createdSecret) return
+    navigator.clipboard?.writeText(createdSecret)
+      .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
+      .catch(() => { /* 剪贴板不可用时用户可手动复制 */ })
+  }
 
   /** 换设备 / 换部署时把本人记录带走：只导出本人数据，不含追问原文与密钥 */
   async function exportMine() {
@@ -63,6 +121,57 @@ export function SettingsPanel({ open, onClose, user, onLogout }: {
             </Badge>
           </div>)}</div>
         </>}
+      </section>
+      <section>
+        <div className="spread" style={{ marginBottom: 8 }}>
+          <div className="field-label">API 密钥</div>
+        </div>
+        <div className="hint" style={{ marginBottom: 8 }}>
+          外部程序可用密钥调用已配置的模型（/v1）。密钥明文只在创建时显示一次，服务端只保存哈希。
+        </div>
+        {keysError && <Banner tone="err">{keysError}</Banner>}
+        {createdSecret && (
+          <div style={{ marginBottom: 10 }}>
+            <Banner tone="warn">请立即保存以下密钥，关闭后将无法再次查看；如遗失请吊销后重新创建。</Banner>
+            <div className="mono" style={{ wordBreak: 'break-all', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8, margin: '8px 0' }}>{createdSecret}</div>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn btn-sm" onClick={copySecret}>{copied ? '已复制' : '复制密钥'}</button>
+              <button className="btn btn-sm" onClick={() => { setCreatedSecret(null); setCopied(false) }}>我已保存</button>
+            </div>
+          </div>
+        )}
+        <div className="stack" style={{ gap: 8, marginBottom: 10 }}>
+          <input className="field" placeholder="密钥名称（如：我的脚本）" value={keyName} maxLength={40} onChange={(e) => setKeyName(e.target.value)} />
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+            {([['chat', '对话'], ['ocr', 'OCR'], ['asr', '语音'], ['usage:read', '用量查询']] as [ApiScope, string][]).map(([scope, label]) => (
+              <label key={scope} className="row" style={{ gap: 4 }}>
+                <input type="checkbox" checked={keyScopes.includes(scope)} onChange={() => toggleScope(scope)} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <input className="field" style={{ width: 150 }} placeholder="有效期（天）" value={keyExpires} maxLength={3} onChange={(e) => setKeyExpires(e.target.value)} />
+            <button className="btn btn-sm" onClick={() => void createKey()} disabled={keysBusy || !keyName.trim()}>{keysBusy ? '创建中…' : '创建密钥'}</button>
+          </div>
+        </div>
+        {keys === null && !keysError && <div className="hint">加载密钥列表…</div>}
+        {keys !== null && keys.length === 0 && <div className="hint">还没有创建 API 密钥。</div>}
+        {keys !== null && keys.length > 0 && (
+          <div className="provider-list">{keys.map((k) => (
+            <div key={k.key_id} className="provider-row">
+              <div>
+                <div>{k.name} <span className="hint mono">ck_live_{k.prefix}…</span></div>
+                <div className="hint">
+                  权限：{k.scopes.join(' / ')}{k.models ? ` · 模型：${k.models.join(', ')}` : ''} · 最近使用：{k.last_used_at ? new Date(k.last_used_at).toLocaleString() : '未使用'}
+                </div>
+              </div>
+              {k.revoked_at
+                ? <Badge tone="neutral">已吊销</Badge>
+                : <button className="btn btn-sm" onClick={() => void revokeKey(k.key_id)}>吊销</button>}
+            </div>
+          ))}</div>
+        )}
       </section>
       <section><div className="field-label">本轮范围</div><div className="hint" style={{ lineHeight: 1.8 }}>
         拍照上传、双通道识别、回显确认、题目定位、首次批改、艾宾浩斯复习、费曼重讲、错题台账及 PDF 归档。

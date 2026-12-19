@@ -261,7 +261,7 @@ async function main() {
   console.log('\n== P3 数据导出 ==')
   const exported = ownerRun.exported.data
   check('导出返回 200', ownerRun.exported.status === 200, String(ownerRun.exported.status))
-  check('导出含版本号', exported?.version === 1, String(exported?.version))
+  check('导出含版本号', exported?.version === 2, String(exported?.version))
   check('导出含本人批改记录', (exported?.gradings?.length ?? 0) >= 1, String(exported?.gradings?.length))
   check('导出含复习计划队列', Array.isArray(exported?.review?.schedules), 'schedules 缺失')
   check('导出含费曼会话', Array.isArray(exported?.feynman), 'feynman 缺失')

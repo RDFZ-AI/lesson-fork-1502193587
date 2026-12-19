@@ -1,12 +1,13 @@
 import sharp from 'sharp'
 import { ApiError } from '../lib/errors'
-import type { ModelMessage } from '../host'
+import { lessonRequests, type ModelMessage } from '../host'
 import { completeForRole } from '../model-providers'
 import { ERROR_LABELS } from '../types'
 import { OCR_SYSTEM_PROMPT, isDegenerateOcrText, normalizeModelText, textToOcrOutput } from '../modules/ocr-text'
 import type { ErrorLabel, OcrBlock, OcrFormula, RemovedMark, SolutionNode, VisionStep } from '../types'
 import type { OcrOutput, VisionOutput } from './mock'
 
+const reqSignal = () => lessonRequests.getStore()?.request.signal
 const JSON_ONLY = '只输出一个 JSON 对象，不要输出解释、不要使用 Markdown 代码块。'
 type ImageInput = { imageBase64: string; mime: string; timeoutMs: number }
 function imageMessage(input: ImageInput, text: string): ModelMessage {
@@ -96,7 +97,7 @@ export async function liveOcr(input: ImageInput): Promise<OcrOutput> {
   const content = await completeForRole('ocr', [
     { role: 'system', content: OCR_SYSTEM_PROMPT },
     imageMessage(input, '转写图片中的印刷体文字与公式。'),
-  ], 2000, input.timeoutMs)
+  ], 2000, input.timeoutMs, { signal: reqSignal() })
   const text = normalizeModelText(content)
   const structured = structuredOcrOrNull(text)
   if (structured) return structured
@@ -119,7 +120,7 @@ export async function liveVision(input: ImageInput): Promise<VisionOutput> {
   const content = await completeForRole('vision', [
     { role: 'system', content: VISION_SYSTEM },
     imageMessage(input, VISION_USER),
-  ], 8000, input.timeoutMs)
+  ], 8000, input.timeoutMs, { signal: reqSignal() })
   const raw = parseJsonObject(content)
   if (!Array.isArray(raw?.steps)) throw new ApiError(502, 'MODEL_BAD_OUTPUT', '手写识别输出缺少 steps 数组')
   const steps: VisionStep[] = raw.steps.map((s: any, i: number) => {
@@ -139,7 +140,7 @@ export async function liveReason(input: { stemText: string; timeoutMs: number })
   const content = await completeForRole('reason', [
     { role: 'system', content: '你是高中数学解题助手。只根据题目已知条件作答；证据不足时把 confidence 设为 0.3 并在 basis 说明缺什么，禁止编造条件。' + JSON_ONLY },
     { role: 'user', content: `题目：${input.stemText}\n\n按此 schema 输出：{"method":"","answer":"LaTeX","nodes":[{"node_id":"n1","goal":"","formula":"LaTeX","depends_on":[],"common_errors":["概念误用"]}],"derivation":[{"text":"","latex":""}],"confidence":0.8,"basis":""}。nodes 3-7 个，common_errors 只能取：` + ERROR_LABELS.join('、') + '。' },
-  ], 4000, input.timeoutMs)
+  ], 4000, input.timeoutMs, { signal: reqSignal() })
   const raw = parseJsonObject(content)
   if (!Array.isArray(raw?.nodes) || !raw.nodes.length) throw new ApiError(502, 'MODEL_BAD_OUTPUT', '解题输出缺少 nodes')
   const nodes: SolutionNode[] = raw.nodes.slice(0, 7).map((n: any, i: number) => ({ node_id: String(n?.node_id ?? `n${i + 1}`),
@@ -152,7 +153,7 @@ export async function liveReason(input: { stemText: string; timeoutMs: number })
 export async function liveFeynman(input: { prompt: string; payload: string; timeoutMs: number }): Promise<any> {
   return parseJsonObject(await completeForRole('feynman', [
     { role: 'system', content: input.prompt }, { role: 'user', content: input.payload },
-  ], 2000, input.timeoutMs))
+  ], 2000, input.timeoutMs, { signal: reqSignal() }))
 }
 
 /**
@@ -177,7 +178,7 @@ export async function liveFeynmanProbe(input: { payload: string; timeoutMs: numb
         '"key_idea":"","difficulty":2,"probe_type":"causality"}]}。probe_type 取：counterexample/boundary/causality/transfer；' +
         'target_error 只能取：' + ERROR_LABELS.join('、') + '。最多 3 条。',
     },
-  ], 2000, input.timeoutMs)
+  ], 2000, input.timeoutMs, { signal: reqSignal() })
   const raw = parseJsonObject(content)
   const rows = Array.isArray(raw?.probes) ? raw.probes : []
   const probes = rows
@@ -197,7 +198,7 @@ export async function liveOcrFallback(input: ImageInput): Promise<OcrOutput> {
   const content = await completeForRole('ocr_fallback', [
     { role: 'system', content: '你是试卷版面与公式 OCR 引擎。只识别印刷体题干与公式，不识别手写。只输出 JSON。无法辨认处把 conf 设为 0.3 以下，禁止猜测补全。' },
     imageMessage(input, '输出 {"stem":[{"id":"b1","type":"stem","text":"","bbox":[x,y,w,h],"conf":0.9}],"formulas":[{"id":"f1","latex":"","bbox":[x,y,w,h],"conf":0.9}],"layout":{"regions":[]}}'),
-  ], 4000, input.timeoutMs)
+  ], 4000, input.timeoutMs, { signal: reqSignal() })
   const parsed = structuredOcrOrNull(content)
   if (!parsed) throw new ApiError(502, 'OCR_FALLBACK_EMPTY', '视觉兜底也未识别出题干')
   return { ...parsed, fallback: 'glm' }

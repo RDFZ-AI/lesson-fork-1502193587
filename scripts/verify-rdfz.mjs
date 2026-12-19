@@ -47,6 +47,7 @@ for (const [label, file] of [
   ['入口 package.json', path.join(dist, 'package.json')],
   ['宿主 SDK rdfz-runtime/server.cjs', path.join(dist, 'rdfz-runtime/server.cjs')],
   ['随包题库 assets/bank/questions.json', path.join(dist, 'assets/bank/questions.json')],
+  ['API 独立入口 api-server.js', path.join(dist, 'api-server.js')],
   ['依赖 fastify', path.join(dist, 'node_modules/fastify/package.json')],
   ['依赖 sharp', path.join(dist, 'node_modules/sharp/package.json')],
   ['依赖 katex', path.join(dist, 'node_modules/katex/package.json')],
