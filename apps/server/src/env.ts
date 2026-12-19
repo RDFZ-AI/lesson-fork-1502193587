@@ -1,10 +1,25 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import dotenv from 'dotenv'
 import { currentDataRoot } from './host'
 
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 export const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+// 本地/自托管：从仓库根或当前工作目录加载 .env（真实环境变量优先，不覆盖）。
+for (const file of [path.join(APP_ROOT, '.env'), path.join(process.cwd(), '.env')]) {
+  if (fs.existsSync(file)) {
+    dotenv.config({ path: file, override: false })
+    break
+  }
+}
+function envStr(name: string, fallback = ''): string {
+  return (process.env[name] ?? fallback).trim()
+}
+function envSec(name: string, fallback: number): number {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) && value > 0 ? value : fallback
+}
 export const PUBLIC_SAMPLE_DIR = path.resolve('public', 'samples')
 // 题库位置：发布包内自带一份（build 时复制到入口目录），源码态用仓库根 assets/bank。
 // 这样宿主只复制 build/server/dist 就能加载题库，不再依赖工作目录或外置文件。
@@ -12,8 +27,32 @@ const packagedBank = path.join(path.dirname(fileURLToPath(import.meta.url)), 'as
 const repoBank = path.join(APP_ROOT, 'assets', 'bank', 'questions.json')
 const defaultBank = fs.existsSync(packagedBank) ? packagedBank : repoBank
 export const env = {
-  llmTimeoutSec: 120,
-  ocrTimeoutSec: 25,
+  llmTimeoutSec: envSec('LLM_TIMEOUT_SEC', 120),
+  // PaddleOCR-VL 单次请求常见 30–70s，超时过短会误判失败
+  ocrTimeoutSec: envSec('OCR_TIMEOUT_SEC', 150),
+  visionTimeoutSec: envSec('VISION_TIMEOUT_SEC', 150),
+  /** 直连模型总开关：0 时只走宿主平台模型（宿主自带模型服务时用） */
+  directModels: envStr('DIRECT_MODELS', '1') !== '0',
+  /** 本地账号令牌签名密钥；留空时使用 <LOCAL_DATA_ROOT>/auth-secret 落盘随机串 */
+  authSecret: envStr('AUTH_SECRET') || envStr('JWT_SECRET'),
+  siliconflow: {
+    baseUrl: envStr('SILICONFLOW_BASE_URL', 'https://api.siliconflow.cn/v1'),
+    keyAsr: envStr('SILICONFLOW_KEY_ASR'),
+    keyOcr: envStr('SILICONFLOW_KEY_OCR'),
+    keyDeepseek: envStr('SILICONFLOW_KEY_DEEPSEEK'),
+    modelOcr: envStr('MODEL_OCR', 'PaddlePaddle/PaddleOCR-VL-1.5'),
+    modelOcrFallback: envStr('MODEL_OCR_FALLBACK', envStr('MODEL_DEEPSEEK', 'deepseek-ai/DeepSeek-V4.1-Flash')),
+    modelDeepseek: envStr('MODEL_DEEPSEEK', 'deepseek-ai/DeepSeek-V4.1-Flash'),
+    modelFeynman: envStr('MODEL_FEYNMAN', envStr('MODEL_DEEPSEEK', 'deepseek-ai/DeepSeek-V4.1-Flash')),
+    modelAsr: envStr('MODEL_ASR', 'XingChenAGI/XingChenASR-V3.2-Ultra'),
+  },
+  zhipu: {
+    baseUrl: envStr('ZHIPU_BASE_URL', 'https://open.bigmodel.cn/api/paas/v4'),
+    keyGlm: envStr('ZHIPU_KEY_GLM'),
+    modelGlm: envStr('MODEL_GLM', 'glm-5.3-flash'),
+  },
+  /** 手写识别视觉通道：zhipu（GLM，默认）| siliconflow（DeepSeek 多模态） */
+  visionProvider: (envStr('VISION_PROVIDER', 'zhipu') === 'siliconflow' ? 'siliconflow' : 'zhipu') as 'zhipu' | 'siliconflow',
   feynmanTemplateVersion: process.env.FEYNMAN_TEMPLATE_VERSION?.trim() || 'feynman-tpl-2.0.0',
   pdfTemplateVersion: 'tpl-1.0.0',
   pdfRenderVersion: 'pdf-render-1.0.0',

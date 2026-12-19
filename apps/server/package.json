@@ -1,7 +1,7 @@
 {
   "name": "@cuoti/server",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.8",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",

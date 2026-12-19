@@ -2,10 +2,11 @@ import { env } from '../env'
 import { ApiError } from '../lib/errors'
 import { logger } from '../lib/logger'
 import { currentRequest, platformCompletion } from '../host'
+import { asrConfigured, modelForRole, probeAsr, probeRole, providerFor, providerLabelForRole, type ModelRole } from '../model-providers'
 import { liveFeynman, liveFeynmanProbe, liveOcr, liveOcrFallback, liveReason, liveVision } from './live'
 import type { OcrOutput, VisionOutput } from './mock'
 
-export type Role = 'ocr' | 'vision' | 'reason' | 'feynman' | 'feynman_probe'
+export type Role = ModelRole
 export interface CallTrace { role: string; model: string; ms: number }
 export interface CallInput {
   imageBase64?: string; mime?: string; sampleId?: string | null; stemText?: string
@@ -44,7 +45,7 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
       }
     } else if (role === 'vision') {
       if (!input.imageBase64 || !input.mime) throw new ApiError(400, 'MISSING_IMAGE', '缺少图片数据')
-      result = await withRetry(() => liveVision({ imageBase64: input.imageBase64!, mime: input.mime!, timeoutMs: env.llmTimeoutSec * 1000 }))
+      result = await withRetry(() => liveVision({ imageBase64: input.imageBase64!, mime: input.mime!, timeoutMs: env.visionTimeoutSec * 1000 }))
     } else if (role === 'feynman_probe') {
       if (!input.probeContext) throw new ApiError(400, 'MISSING_PROBE_CONTEXT', '缺少追问上下文')
       result = await withRetry(() => liveFeynmanProbe({ payload: input.probeContext!, timeoutMs: env.llmTimeoutSec * 1000 }))
@@ -59,24 +60,91 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
     return result as T
   } finally {
     const ms = Date.now() - started
-    trace.push({ role, model: 'platform-selected', ms })
-    logger.info({ role, model: 'platform-selected', ms, mode: 'live' }, 'gateway.call')
+    const model = modelForRole(role)
+    trace.push({ role, model, ms })
+    logger.info({ role, model, provider: providerLabelForRole(role), ms, mode: 'live' }, 'gateway.call')
   }
 }
 export function gatewayMode() {
-  return { mode: 'live', provider: '宿主模型服务', models: { ocr: 'platform-selected', vision: 'platform-selected', reason: 'platform-selected', feynman: 'platform-selected', feynman_probe: 'platform-selected' } }
+  const direct = (['ocr', 'vision', 'reason', 'feynman', 'feynman_probe'] as const).some((role) => providerFor(role))
+  return {
+    mode: 'live',
+    provider: direct ? '硅基流动 / 智谱（直连）' : '宿主模型服务',
+    models: {
+      ocr: modelForRole('ocr'),
+      vision: modelForRole('vision'),
+      reason: modelForRole('reason'),
+      feynman: modelForRole('feynman'),
+      feynman_probe: modelForRole('feynman_probe'),
+      asr: asrConfigured() ? env.siliconflow.modelAsr : 'unavailable',
+    },
+  }
 }
 export type { OcrOutput, VisionOutput }
 export interface ProviderHealth {
-  role: Role; label: string; model: string; configured: boolean; status: 'ok' | 'failed'; latency_ms?: number; error?: string
+  role: Role | 'asr'
+  label: string
+  model: string
+  configured: boolean
+  status: 'ok' | 'failed' | 'unconfigured' | 'unverified'
+  latency_ms?: number
+  error?: string
 }
 export async function healthCheck() {
-  const started = Date.now()
-  let error: string | undefined
-  try { await platformCompletion([{ role: 'user', content: 'ping' }], 1, 12000) }
-  catch { error = '宿主模型请求失败，请稍后重试' }
-  const providers: ProviderHealth[] = ([['ocr', '印刷体识别'], ['vision', '手写识别'], ['reason', '解题与核验'], ['feynman', '费曼评分']] as const)
-    .map(([role, label]) => ({ role, label, model: 'platform-selected', configured: true,
-      status: error ? 'failed' : 'ok', latency_ms: Date.now() - started, error }))
-  return { mode: 'live', live_ready: !error, providers, checked_at: new Date().toISOString() }
+  const defs: { role: ModelRole; label: string }[] = [
+    { role: 'ocr', label: '印刷体识别' },
+    { role: 'vision', label: '手写识别' },
+    { role: 'reason', label: '解题与核验' },
+    { role: 'feynman', label: '费曼评分' },
+  ]
+  // 未配置直连的通道统一走宿主平台模型探活一次
+  let platformError: string | undefined
+  let platformChecked = false
+  const checkPlatform = async () => {
+    if (platformChecked) return
+    platformChecked = true
+    try { await platformCompletion([{ role: 'user', content: 'ping' }], 1, 12000) }
+    catch { platformError = '宿主模型请求失败，请稍后重试' }
+  }
+  const providers: ProviderHealth[] = await Promise.all(
+    defs.map(async ({ role, label }): Promise<ProviderHealth> => {
+      if (!providerFor(role)) {
+        await checkPlatform()
+        return {
+          role,
+          label,
+          model: 'platform-selected',
+          configured: true,
+          status: platformError ? 'failed' : 'ok',
+          error: platformError,
+        }
+      }
+      const probe = await probeRole(role)
+      return {
+        role,
+        label,
+        model: probe.model,
+        configured: probe.configured,
+        status: probe.ok ? 'ok' : 'failed',
+        latency_ms: probe.ms,
+        error: probe.ok ? undefined : probe.error ?? '连接失败',
+      }
+    }),
+  )
+  const asr = await probeAsr()
+  providers.push({
+    role: 'asr',
+    label: '语音转写',
+    model: asr.model,
+    configured: asr.configured,
+    status: asr.ok ? 'ok' : asr.configured ? 'failed' : 'unconfigured',
+    latency_ms: asr.ms || undefined,
+    error: asr.ok ? undefined : asr.error,
+  })
+  return {
+    mode: 'live',
+    live_ready: providers.every((p) => p.status === 'ok'),
+    providers,
+    checked_at: new Date().toISOString(),
+  }
 }

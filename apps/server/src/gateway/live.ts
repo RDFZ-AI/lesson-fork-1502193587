@@ -1,6 +1,7 @@
 import sharp from 'sharp'
 import { ApiError } from '../lib/errors'
-import { platformCompletion, type ModelMessage } from '../host'
+import type { ModelMessage } from '../host'
+import { completeForRole } from '../model-providers'
 import { ERROR_LABELS } from '../types'
 import { OCR_SYSTEM_PROMPT, isDegenerateOcrText, normalizeModelText, textToOcrOutput } from '../modules/ocr-text'
 import type { ErrorLabel, OcrBlock, OcrFormula, RemovedMark, SolutionNode, VisionStep } from '../types'
@@ -92,7 +93,7 @@ async function assertNotBlank(imageBase64: string): Promise<void> {
 }
 export async function liveOcr(input: ImageInput): Promise<OcrOutput> {
   await assertNotBlank(input.imageBase64)
-  const content = await platformCompletion([
+  const content = await completeForRole('ocr', [
     { role: 'system', content: OCR_SYSTEM_PROMPT },
     imageMessage(input, '转写图片中的印刷体文字与公式。'),
   ], 2000, input.timeoutMs)
@@ -115,10 +116,10 @@ const VISION_USER =
   '公式用 LaTeX；看不清的步骤 readable=false、conf<0.4。'
 
 export async function liveVision(input: ImageInput): Promise<VisionOutput> {
-  const content = await platformCompletion([
+  const content = await completeForRole('vision', [
     { role: 'system', content: VISION_SYSTEM },
     imageMessage(input, VISION_USER),
-  ], 4000, input.timeoutMs)
+  ], 8000, input.timeoutMs)
   const raw = parseJsonObject(content)
   if (!Array.isArray(raw?.steps)) throw new ApiError(502, 'MODEL_BAD_OUTPUT', '手写识别输出缺少 steps 数组')
   const steps: VisionStep[] = raw.steps.map((s: any, i: number) => {
@@ -135,7 +136,7 @@ export async function liveVision(input: ImageInput): Promise<VisionOutput> {
 export async function liveReason(input: { stemText: string; timeoutMs: number }): Promise<{
   solution: { method: string; nodes: SolutionNode[]; answer: string }; derivation: { text: string; latex: string | null }[]
 }> {
-  const content = await platformCompletion([
+  const content = await completeForRole('reason', [
     { role: 'system', content: '你是高中数学解题助手。只根据题目已知条件作答；证据不足时把 confidence 设为 0.3 并在 basis 说明缺什么，禁止编造条件。' + JSON_ONLY },
     { role: 'user', content: `题目：${input.stemText}\n\n按此 schema 输出：{"method":"","answer":"LaTeX","nodes":[{"node_id":"n1","goal":"","formula":"LaTeX","depends_on":[],"common_errors":["概念误用"]}],"derivation":[{"text":"","latex":""}],"confidence":0.8,"basis":""}。nodes 3-7 个，common_errors 只能取：` + ERROR_LABELS.join('、') + '。' },
   ], 4000, input.timeoutMs)
@@ -149,7 +150,7 @@ export async function liveReason(input: { stemText: string; timeoutMs: number })
     derivation: Array.isArray(raw?.derivation) ? raw.derivation.map((d: any) => ({ text: String(d?.text ?? ''), latex: typeof d?.latex === 'string' ? d.latex : null })) : [] }
 }
 export async function liveFeynman(input: { prompt: string; payload: string; timeoutMs: number }): Promise<any> {
-  return parseJsonObject(await platformCompletion([
+  return parseJsonObject(await completeForRole('feynman', [
     { role: 'system', content: input.prompt }, { role: 'user', content: input.payload },
   ], 2000, input.timeoutMs))
 }
@@ -167,7 +168,7 @@ const PROBE_SYSTEM =
 export async function liveFeynmanProbe(input: { payload: string; timeoutMs: number }): Promise<{
   probes: { probe_text: string; target_error: string; key_idea: string; difficulty: number; probe_type: string }[]
 }> {
-  const content = await platformCompletion([
+  const content = await completeForRole('feynman_probe', [
     { role: 'system', content: PROBE_SYSTEM },
     {
       role: 'user',
@@ -193,7 +194,7 @@ export async function liveFeynmanProbe(input: { payload: string; timeoutMs: numb
   return { probes }
 }
 export async function liveOcrFallback(input: ImageInput): Promise<OcrOutput> {
-  const content = await platformCompletion([
+  const content = await completeForRole('ocr_fallback', [
     { role: 'system', content: '你是试卷版面与公式 OCR 引擎。只识别印刷体题干与公式，不识别手写。只输出 JSON。无法辨认处把 conf 设为 0.3 以下，禁止猜测补全。' },
     imageMessage(input, '输出 {"stem":[{"id":"b1","type":"stem","text":"","bbox":[x,y,w,h],"conf":0.9}],"formulas":[{"id":"f1","latex":"","bbox":[x,y,w,h],"conf":0.9}],"layout":{"regions":[]}}'),
   ], 4000, input.timeoutMs)

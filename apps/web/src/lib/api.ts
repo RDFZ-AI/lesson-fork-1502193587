@@ -5,6 +5,31 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public hint?: string) { super(message) }
 }
 export interface PublicUser { user_id: string; email: string; display_name: string }
+export interface AccountCheck {
+  account: string
+  status: 'available' | 'exists'
+  exists: boolean
+  occupied: boolean
+  first_login: boolean
+  display_name?: string
+  hint: string
+}
+export interface AuthSession { access_token: string; user: PublicUser }
+
+const AUTH_TOKEN_KEY = 'cuoti_auth_token'
+export function getAuthToken(): string {
+  try { return localStorage.getItem(AUTH_TOKEN_KEY) ?? '' } catch { return '' }
+}
+export function setAuthToken(token: string): void {
+  try { localStorage.setItem(AUTH_TOKEN_KEY, token) } catch { /* 隐私模式等场景忽略 */ }
+}
+export function clearAuthToken(): void {
+  try { localStorage.removeItem(AUTH_TOKEN_KEY) } catch { /* ignore */ }
+}
+function authHeader(): Record<string, string> {
+  const token = getAuthToken()
+  return token ? { authorization: `Bearer ${token}` } : {}
+}
 const terminalTasks = new Map<string, TaskState>()
 subscribeIdentity(() => terminalTasks.clear())
 async function parseError(response: Response): Promise<ApiError> {
@@ -18,14 +43,30 @@ async function parseError(response: Response): Promise<ApiError> {
 export async function restoreSession(): Promise<PublicUser | null> {
   const epoch = identityVersion()
   try {
-    const response = await fetch(lessonUrl('api/auth/me'), { cache: 'no-store', credentials: 'same-origin', signal: identitySignal() })
+    const response = await fetch(lessonUrl('api/auth/me'), {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: authHeader(),
+      signal: identitySignal(),
+    })
     if (!response.ok) return null
     const data = await response.json()
-    return epoch === identityVersion() ? data.user ?? null : null
+    const user = epoch === identityVersion() ? data.user ?? null : null
+    if (!user) clearAuthToken()
+    return user
   } catch { return null }
 }
 export async function logout(): Promise<void> {
-  // 宿主负责切换与退出；不签发或撤销课件自身令牌。
+  const token = getAuthToken()
+  if (token) {
+    try {
+      await fetch(lessonUrl('api/auth/logout'), { method: 'POST', credentials: 'same-origin', headers: authHeader() })
+    } catch { /* 网络失败也清理本地令牌 */ }
+    clearAuthToken()
+    invalidateIdentity()
+    return
+  }
+  // 宿主身份由平台切换与退出
   invalidateIdentity()
   requestPlatformLogin()
 }
@@ -33,6 +74,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const epoch = identityVersion()
   const signal = identitySignal()
   const headers = new Headers(init.headers)
+  for (const [name, value] of Object.entries(authHeader())) if (!headers.has(name)) headers.set(name, value)
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
   const response = await fetch(lessonUrl(`api${path}`), { ...init, headers, credentials: 'same-origin', cache: 'no-store', signal })
   signal.throwIfAborted()
@@ -51,6 +93,11 @@ async function completeTask(path: string, body: unknown): Promise<{ task_id: str
 }
 export const api = {
   meta: () => request<Meta>('/meta'),
+  checkAccount: (account: string) => request<AccountCheck>('/auth/account/check', { method: 'POST', body: JSON.stringify({ account }) }),
+  firstLogin: (payload: { account: string; password: string; display_name?: string }) =>
+    request<AuthSession>('/auth/first-login', { method: 'POST', body: JSON.stringify(payload) }),
+  login: (payload: { account: string; password: string }) =>
+    request<AuthSession>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   upload(file: Blob, filename: string, opts: { sampleId?: string | null; phash: string; isExam: boolean; cropped?: boolean }, onProgress?: (pct: number) => void): Promise<any> {
     const epoch = identityVersion(), signal = identitySignal()
     return new Promise((resolve, reject) => {
@@ -63,6 +110,8 @@ export const api = {
       form.append('file', file, filename)
       const xhr = new XMLHttpRequest()
       xhr.open('POST', lessonUrl('api/uploads' + (opts.sampleId ? `?sample_id=${encodeURIComponent(opts.sampleId)}` : '')))
+      const token = getAuthToken()
+      if (token) xhr.setRequestHeader('authorization', `Bearer ${token}`)
       const abort = () => xhr.abort()
       const cleanup = () => signal.removeEventListener('abort', abort)
       xhr.upload.onprogress = event => {
@@ -167,6 +216,7 @@ export const api = {
     const response = await fetch(lessonUrl(`api/pdf/${encodeURIComponent(pdfId)}`), {
       cache: 'no-store',
       credentials: 'same-origin',
+      headers: authHeader(),
       signal,
     })
     signal.throwIfAborted()
@@ -203,7 +253,7 @@ export interface RecordsResponse {
 }
 export interface ModelsHealth {
   mode: 'mock' | 'live'; live_ready: boolean; checked_at: string
-  providers: { role: string; label: string; model: string; configured: boolean; status: 'ok' | 'unconfigured' | 'failed' | 'mock'; latency_ms?: number; error?: string }[]
+  providers: { role: string; label: string; model: string; configured: boolean; status: 'ok' | 'unconfigured' | 'failed' | 'mock' | 'unverified'; latency_ms?: number; error?: string }[]
 }
 /** 新任务在提交请求返回前已完成；保留旧调用方使用的接口，并兼容读取历史任务。 */
 export async function pollTask(task_id: string, onTick: (task: TaskState) => void, intervalMs = 550): Promise<TaskState> {

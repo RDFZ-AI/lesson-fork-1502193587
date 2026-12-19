@@ -5,6 +5,7 @@ import { allQuestions, bankInfo } from '../bank/questions'
 import { bankQuestionsFresh, bankTopicCounts } from '../bank/loader'
 import { GRAPHS } from '../bank/graph'
 import { gatewayMode } from '../gateway'
+import { asrConfigured } from '../model-providers'
 import { ERROR_LABELS } from '../types'
 
 export default async function metaRoutes(app: FastifyInstance) {
@@ -23,7 +24,7 @@ export default async function metaRoutes(app: FastifyInstance) {
         // 题库数据文件状态（导入后从这里看是否生效）
         source: { file: bankInfo().file, ok: bankInfo().ok, count: bankInfo().count, loaded_at: bankInfo().loaded_at },
       },
-      features: { review_scheduling: true, feynman_followup: true, pdf_archive: true, similar_questions: false, asr: false },
+      features: { review_scheduling: true, feynman_followup: true, pdf_archive: true, similar_questions: false, asr: asrConfigured() },
     }
   })
   app.get('/api/bank/graph', async req => {

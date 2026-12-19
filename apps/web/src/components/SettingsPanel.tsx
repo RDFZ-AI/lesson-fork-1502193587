@@ -38,7 +38,7 @@ export function SettingsPanel({ open, onClose, user, onLogout }: {
     catch (e) { setError(e instanceof Error ? e.message : '测试失败') }
     finally { setBusy(false) }
   }
-  return <Modal open={open} onClose={onClose} title="设置" subtitle="学生身份、模型连接与本轮范围">
+  return <Modal open={open} onClose={onClose} title="设置" subtitle="账号身份、模型连接与本轮范围">
     <div className="stack" style={{ gap: 18 }}>
       <section><div className="field-label">当前学生</div><div className="account-card">
         <div className="avatar">{user.display_name.slice(0, 1)}</div>
@@ -50,12 +50,17 @@ export function SettingsPanel({ open, onClose, user, onLogout }: {
           <button className="btn btn-sm" onClick={() => void test()} disabled={busy}>{busy && <Spinner />}{busy ? '测试中…' : '测试连接'}</button>
         </div>
         {error && <Banner tone="err">{error}</Banner>}
-        {!health && !error && <div className="hint">模型由宿主选择。测试会在当前请求内发送一次简短探活消息，不包含题目内容。</div>}
+        {!health && !error && <div className="hint">印刷体识别、手写识别、解题与核验、费曼评分分别接入模型。测试会发送一次 1 token 的简短探活消息，不包含题目内容。</div>}
         {health && <>
-          <Banner tone={health.live_ready ? 'ok' : 'warn'}>{health.live_ready ? '宿主模型服务可用' : '宿主模型请求未成功，请稍后重试'}</Banner>
+          <Banner tone={health.live_ready ? 'ok' : 'warn'}>{health.live_ready ? '模型服务已连接' : '模型连接失败，请检查 .env 或环境变量中的 API 配置'}</Banner>
           <div className="provider-list">{health.providers.map(provider => <div key={provider.role} className="provider-row">
-            <div><div>{provider.label}</div>{provider.error && <div className="hint">{provider.error}</div>}</div>
-            <Badge tone={provider.status === 'ok' ? 'ok' : 'err'}>{provider.status === 'ok' ? '连通' : '连接失败'}</Badge>
+            <div>
+              <div>{provider.label}{provider.model && provider.model !== 'platform-selected' ? <span className="hint mono"> · {provider.model}</span> : null}</div>
+              {provider.error && <div className="hint">{provider.error}</div>}
+            </div>
+            <Badge tone={provider.status === 'ok' ? 'ok' : provider.status === 'unverified' ? 'warn' : 'err'}>
+              {provider.status === 'ok' ? '连通' : provider.status === 'unverified' ? '已配置' : provider.status === 'unconfigured' ? '未配置' : '连接失败'}
+            </Badge>
           </div>)}</div>
         </>}
       </section>
@@ -74,7 +79,10 @@ export function SettingsPanel({ open, onClose, user, onLogout }: {
         {exportError && <Banner tone="err">{exportError}</Banner>}
         <span className="hint">导出本人错题、补做、复习与讲解记录（JSON），不含追问原文与密钥。</span>
       </section>
-      <section className="row" style={{ justifyContent: 'space-between' }}><span className="hint">由宿主选择身份或退出，已保存记录保留在服务端。</span><button className="btn" onClick={onLogout}>切换身份或退出</button></section>
+      <section className="row" style={{ justifyContent: 'space-between' }}>
+        <span className="hint">{user.user_id.startsWith('local:') ? '退出后需重新输入账号密码；已保存记录保留在服务端。' : '由宿主选择身份或退出，已保存记录保留在服务端。'}</span>
+        <button className="btn" onClick={onLogout}>{user.user_id.startsWith('local:') ? '退出登录' : '切换身份或退出'}</button>
+      </section>
     </div>
   </Modal>
 }

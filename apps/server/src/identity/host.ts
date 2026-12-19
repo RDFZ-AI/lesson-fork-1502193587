@@ -1,5 +1,7 @@
+import type { FastifyRequest } from 'fastify'
 import type { IdentityProvider } from '../identity'
-import { currentRequest } from '../host'
+import { currentRequest, currentRequestIdentity } from '../host'
+import { resolveLocalUserFromAuthHeader } from '../local-auth'
 import type { PublicUser } from '../types'
 
 /**
@@ -32,7 +34,8 @@ export function sessionUser(): PublicUser | null {
 
 export const hostIdentityProvider: IdentityProvider = {
   name: 'host',
-  resolve() {
-    return sessionUser()
+  resolve(req?: FastifyRequest) {
+    // 本地账号登录优先（兼容平台未开启学生身份的真实部署）
+    return currentRequestIdentity() ?? resolveLocalUserFromAuthHeader(req?.headers?.authorization) ?? sessionUser()
   },
 }

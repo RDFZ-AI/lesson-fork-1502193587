@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createRequire } from 'node:module'
 import { ApiError } from './lib/errors'
+import type { PublicUser } from './types'
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
@@ -68,6 +69,21 @@ export const runtime: Runtime = new Proxy({} as Runtime, {
   },
 })
 export const lessonRequests = new AsyncLocalStorage<LessonRequest>()
+/** 本地账号登录后的当前请求身份（优先于宿主 student 上下文） */
+const requestIdentity = new AsyncLocalStorage<PublicUser>()
+/** 本地账号专属数据目录（宿主上下文无 student 时由数据根兜底） */
+const requestDataRoot = new AsyncLocalStorage<string>()
+export function withRequestIdentity<T>(user: PublicUser | null | undefined, run: () => T): T {
+  if (!user) return run()
+  return requestIdentity.run(user, run)
+}
+export function currentRequestIdentity(): PublicUser | undefined {
+  return requestIdentity.getStore()
+}
+export function withDataRoot<T>(root: string | null | undefined, run: () => T): T {
+  if (!root) return run()
+  return requestDataRoot.run(root, run)
+}
 export function currentRequest(): LessonRequest {
   const input = lessonRequests.getStore()
   if (!input) throw new ApiError(403, 'REQUEST_REQUIRED', '该操作需要有效课件请求')
@@ -75,6 +91,8 @@ export function currentRequest(): LessonRequest {
   return input
 }
 export function currentDataRoot(): string {
+  const localRoot = requestDataRoot.getStore()
+  if (localRoot) return localRoot
   const { context } = currentRequest()
   if (!context.student || !context.dataScope?.dataRoot) {
     throw new ApiError(401, 'UNAUTHORIZED', '请先确认学生身份')

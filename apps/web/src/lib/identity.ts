@@ -35,6 +35,46 @@ window.addEventListener('message', event => {
   lastSnapshot = snapshot
   invalidateIdentity()
 })
-export function requestPlatformLogin(): void {
-  window.frameElement?.dispatchEvent(new CustomEvent('rdfz:lesson-identity'))
+export type PlatformLoginSupport = 'ready' | 'missing-student-entry' | 'not-embedded' | 'unknown'
+
+/**
+ * 检查当前平台页面是否可能响应「学生登录」。
+ *
+ * 平台只有在课件的 presentation.studentEntry 非空时才会挂载宿主身份桥并监听
+ * iframe 上的 rdfz:lesson-identity；此时课件接口 /api/student-entry/<id> 也会正常工作。
+ * 若该策略为空（平台提示「课件未接入平台学生身份」），点击登录分发的事件没有任何监听者，
+ * 页面会表现为按钮无反应。这里只读取同源公开的 artifacts 端点做判断，无法确认时不阻断原有分发。
+ */
+export async function platformLoginSupport(): Promise<PlatformLoginSupport> {
+  let frame: HTMLIFrameElement | null = null
+  try { frame = window.frameElement as HTMLIFrameElement | null } catch { frame = null }
+  if (!frame || window.parent === window) return 'not-embedded'
+  const lessonId =
+    (frame as HTMLIFrameElement & { dataset?: DOMStringMap }).dataset?.lessonId ||
+    /\/lesson-app\/([^/]+)/.exec(location.pathname)?.[1] ||
+    ''
+  if (!lessonId) return 'unknown'
+  try {
+    const response = await fetch(new URL(`/api/ensemble/lesson/${encodeURIComponent(lessonId)}/artifacts`, location.origin), {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+    if (!response.ok) return 'unknown'
+    const data = (await response.json()) as { studentEntry?: unknown } | null
+    if (!data || typeof data !== 'object' || !Object.prototype.hasOwnProperty.call(data, 'studentEntry')) return 'unknown'
+    return data.studentEntry == null ? 'missing-student-entry' : 'ready'
+  } catch {
+    return 'unknown'
+  }
+}
+
+export function requestPlatformLogin(): boolean {
+  try {
+    const frame = window.frameElement
+    if (!frame) return false
+    frame.dispatchEvent(new CustomEvent('rdfz:lesson-identity'))
+    return true
+  } catch {
+    return false
+  }
 }

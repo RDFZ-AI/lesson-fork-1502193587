@@ -2,6 +2,30 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.5.8] - 2026-12-19
+
+上游同步版：将来源仓库 `john-BJ/feynman-study-wrongnotebook-main`（`main` 分支，提交 `802864a`）全量同步至本仓库，代码树与来源仓库保持一致；本版在来源版本 `0.5.0` 基础上将版本号标记为 **V0.5.8**。
+
+### 代码同步（来源 → 本仓库）
+
+- **v0.5.0 体验重构（2026-12-16）**：同步「拍题录入一次确认自动识别 + 全站视觉刷新」的全部改动，详见下方 `[0.5.0]` 条目。涉及 `apps/web/src/App.tsx`、`components/CropStep.tsx`、`lib/image.ts`、`pages/{Upload,Recognize,Confirm,Grade,Login}View.tsx`、`store/useFlow.ts`、`styles/{tokens.css,theme.css}`、`components/Icons.tsx` 等前端文件。
+- **宿主接入更新（2026-12-18，来源提交 `ea64855`）**：同步来源仓库的「接入 rdfz.ai 互动网页」改动——`apps/server/src/store/db.ts` 的请求快照合并写回逻辑（`withRepository` 在 SDK 短写锁内读取快照与合并落盘，业务处理、图片处理、PDF 渲染与模型调用均在锁外；主键无效/重复返回 `503 STORAGE_CORRUPT`，同一记录并发修改返回 `409 STORAGE_CONFLICT`）、`apps/server/src/index.ts` 说明调整、`AGENTS.md` 接入说明、`apps/web/src/pages/LoginView.tsx`；`rdfz-runtime/server.cjs` 与来源仓库一致。
+- **以来源为准覆盖**：此前本仓库 PR #3「接入 rdfz.ai 互动网页」对 `App.tsx`、`LoginView.tsx`、`db.ts`、`AGENTS.md` 的改动被来源仓库的对应版本取代，以保证与来源仓库代码一致。
+- **其他文件差异**：`LICENSE` 版权人同步为 `john-BJ`；`README.md` 同步来源仓库最新内容（新增「v0.5 体验升级」一节）。
+
+### 新增文档与工具（随来源仓库同步）
+
+- 文档：`docs/analysis/2026-12-16-app-analysis.md`（现状分析）、`docs/optimization/2026-12-16-capture-flow-optimization.md`（拍题录入流程优化说明）、`docs/optimization/2026-12-16-v0.5.0-changes.md`（v0.5.0 修改总结）。
+- 截图：`docs/screenshots/v05-desktop-*.png`（7 张）、`docs/screenshots/v05-mobile-*.png`（5 张）。
+- 脚本：`scripts/preview-mock.mjs`（`pnpm run preview:mock` 离线预览服务，Mock 全部业务接口）。
+
+### 版本标记与文档更新（本仓库）
+
+- 版本号 `0.5.0` → `0.5.8`：`package.json`、`apps/server/package.json`、`apps/web/package.json`。
+- `README.md`：版本徽章更新为 `version-0.5.8`，「当前版本」更新为 **V0.5.8**，并新增「V0.5.8 同步说明」一节记录本次同步范围与变更摘要。
+- `package.json`：清理来源仓库中重复出现的 `preview:mock` 脚本键（保留一条有效定义）。
+- 本条目 `CHANGELOG.md`。
+
 ## [0.5.0] - 2026-12-16
 
 体验重构：**拍题录入收敛为「拍 → 确认」两次决策** + 全站视觉系统刷新。仅改前端界面与交互，服务端接口、数据格式、身份与权限契约零改动。
