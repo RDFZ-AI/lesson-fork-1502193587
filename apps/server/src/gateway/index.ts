@@ -2,7 +2,7 @@ import { env } from '../env'
 import { ApiError } from '../lib/errors'
 import { logger } from '../lib/logger'
 import { currentRequest, platformCompletion } from '../host'
-import { asrConfigured, modelForRole, probeAsr, probeRole, providerFor, providerLabelForRole, type ModelRole } from '../model-providers'
+import { modelForRole, providerLabelForRole, type ModelRole } from '../model-providers'
 import { liveFeynman, liveFeynmanProbe, liveOcr, liveOcrFallback, liveReason, liveVision } from './live'
 import type { OcrOutput, VisionOutput } from './mock'
 
@@ -11,7 +11,6 @@ export interface CallTrace { role: string; model: string; ms: number }
 export interface CallInput {
   imageBase64?: string; mime?: string; sampleId?: string | null; stemText?: string
   prompt?: string; payload?: string; isExamQuestion?: boolean
-  /** feynman_probe：首次批改时生成追问所需的上下文（只传结构化字段） */
   probeContext?: string
 }
 async function withRetry<T>(run: () => Promise<T>): Promise<T> {
@@ -66,17 +65,11 @@ export async function call<T>(role: Role, input: CallInput, trace: CallTrace[] =
   }
 }
 export function gatewayMode() {
-  const direct = (['ocr', 'vision', 'reason', 'feynman', 'feynman_probe'] as const).some((role) => providerFor(role))
   return {
-    mode: 'live',
-    provider: direct ? '硅基流动 / 智谱（直连）' : '宿主模型服务',
+    mode: 'live', provider: '宿主模型服务',
     models: {
-      ocr: modelForRole('ocr'),
-      vision: modelForRole('vision'),
-      reason: modelForRole('reason'),
-      feynman: modelForRole('feynman'),
-      feynman_probe: modelForRole('feynman_probe'),
-      asr: asrConfigured() ? env.siliconflow.modelAsr : 'unavailable',
+      ocr: modelForRole('ocr'), vision: modelForRole('vision'), reason: modelForRole('reason'),
+      feynman: modelForRole('feynman'), feynman_probe: modelForRole('feynman_probe'), asr: 'unavailable',
     },
   }
 }
@@ -91,60 +84,17 @@ export interface ProviderHealth {
   error?: string
 }
 export async function healthCheck() {
-  const defs: { role: ModelRole; label: string }[] = [
-    { role: 'ocr', label: '印刷体识别' },
-    { role: 'vision', label: '手写识别' },
-    { role: 'reason', label: '解题与核验' },
-    { role: 'feynman', label: '费曼评分' },
+  const started = Date.now()
+  let error: string | undefined
+  try { await platformCompletion([{ role: 'user', content: 'ping' }], 16, 12000) }
+  catch { error = '平台模型请求失败，请稍后重试' }
+  const definitions: { role: ModelRole; label: string }[] = [
+    { role: 'ocr', label: '印刷体识别' }, { role: 'vision', label: '手写识别' },
+    { role: 'reason', label: '解题与核验' }, { role: 'feynman', label: '费曼评分' },
   ]
-  // 未配置直连的通道统一走宿主平台模型探活一次
-  let platformError: string | undefined
-  let platformChecked = false
-  const checkPlatform = async () => {
-    if (platformChecked) return
-    platformChecked = true
-    try { await platformCompletion([{ role: 'user', content: 'ping' }], 1, 12000) }
-    catch { platformError = '宿主模型请求失败，请稍后重试' }
-  }
-  const providers: ProviderHealth[] = await Promise.all(
-    defs.map(async ({ role, label }): Promise<ProviderHealth> => {
-      if (!providerFor(role)) {
-        await checkPlatform()
-        return {
-          role,
-          label,
-          model: 'platform-selected',
-          configured: true,
-          status: platformError ? 'failed' : 'ok',
-          error: platformError,
-        }
-      }
-      const probe = await probeRole(role)
-      return {
-        role,
-        label,
-        model: probe.model,
-        configured: probe.configured,
-        status: probe.ok ? 'ok' : 'failed',
-        latency_ms: probe.ms,
-        error: probe.ok ? undefined : probe.error ?? '连接失败',
-      }
-    }),
-  )
-  const asr = await probeAsr()
-  providers.push({
-    role: 'asr',
-    label: '语音转写',
-    model: asr.model,
-    configured: asr.configured,
-    status: asr.ok ? 'ok' : asr.configured ? 'failed' : 'unconfigured',
-    latency_ms: asr.ms || undefined,
-    error: asr.ok ? undefined : asr.error,
-  })
-  return {
-    mode: 'live',
-    live_ready: providers.every((p) => p.status === 'ok'),
-    providers,
-    checked_at: new Date().toISOString(),
-  }
+  const providers: ProviderHealth[] = definitions.map(({ role, label }) => ({
+    role, label, model: modelForRole(role), configured: true,
+    status: error ? 'failed' : 'ok', latency_ms: Date.now() - started, error,
+  }))
+  return { mode: 'live', live_ready: !error, providers, checked_at: new Date().toISOString() }
 }

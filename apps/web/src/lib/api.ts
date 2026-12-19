@@ -1,80 +1,37 @@
 import type { ConfirmedSolution, ConfirmedStep, EditLog, GradeResult, LocateResult, Meta, Question, RecognizeResult, SubjectGraph, TaskState } from './types'
-import { identitySignal, identityVersion, invalidateIdentity, lessonUrl, requestPlatformLogin, subscribeIdentity } from './identity'
+import { identitySignal, identityVersion, lessonUrl, requestPlatformLogin, subscribeIdentity } from './identity'
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public hint?: string) { super(message) }
 }
 export interface PublicUser { user_id: string; email: string; display_name: string }
-export interface AccountCheck {
-  account: string
-  status: 'available' | 'exists'
-  exists: boolean
-  occupied: boolean
-  first_login: boolean
-  display_name?: string
-  hint: string
-}
-export interface AuthSession { access_token: string; user: PublicUser }
-
-const AUTH_TOKEN_KEY = 'cuoti_auth_token'
-export function getAuthToken(): string {
-  try { return localStorage.getItem(AUTH_TOKEN_KEY) ?? '' } catch { return '' }
-}
-export function setAuthToken(token: string): void {
-  try { localStorage.setItem(AUTH_TOKEN_KEY, token) } catch { /* 隐私模式等场景忽略 */ }
-}
-export function clearAuthToken(): void {
-  try { localStorage.removeItem(AUTH_TOKEN_KEY) } catch { /* ignore */ }
-}
-function authHeader(): Record<string, string> {
-  const token = getAuthToken()
-  return token ? { authorization: `Bearer ${token}` } : {}
-}
 const terminalTasks = new Map<string, TaskState>()
 subscribeIdentity(() => terminalTasks.clear())
 async function parseError(response: Response): Promise<ApiError> {
   let code = 'HTTP_ERROR', message = `请求失败（${response.status}）`, hint: string | undefined
   try {
     const data = await response.json()
-    code = data?.error?.code ?? code; message = data?.error?.message ?? message; hint = data?.error?.hint ?? undefined
+    code = data?.error?.code ?? code
+    message = data?.error?.message ?? message
+    hint = data?.error?.hint ?? undefined
   } catch { /* 非 JSON 响应 */ }
   return new ApiError(response.status, code, message, hint)
 }
 export async function restoreSession(): Promise<PublicUser | null> {
-  const epoch = identityVersion()
+  const epoch = identityVersion(), signal = identitySignal()
   try {
-    const response = await fetch(lessonUrl('api/auth/me'), {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: authHeader(),
-      signal: identitySignal(),
-    })
+    const response = await fetch(lessonUrl('api/auth/me'), { cache: 'no-store', credentials: 'same-origin', signal })
     if (!response.ok) return null
     const data = await response.json()
-    const user = epoch === identityVersion() ? data.user ?? null : null
-    if (!user) clearAuthToken()
-    return user
+    signal.throwIfAborted()
+    return epoch === identityVersion() ? data.user ?? null : null
   } catch { return null }
 }
-export async function logout(): Promise<void> {
-  const token = getAuthToken()
-  if (token) {
-    try {
-      await fetch(lessonUrl('api/auth/logout'), { method: 'POST', credentials: 'same-origin', headers: authHeader() })
-    } catch { /* 网络失败也清理本地令牌 */ }
-    clearAuthToken()
-    invalidateIdentity()
-    return
-  }
-  // 宿主身份由平台切换与退出
-  invalidateIdentity()
-  requestPlatformLogin()
-}
+/** 仅由用户点击调用；实际切换结果经宿主快照同步，不提前重读旧会话。 */
+export async function logout(): Promise<void> { requestPlatformLogin() }
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const epoch = identityVersion()
-  const signal = identitySignal()
+  const epoch = identityVersion(), signal = identitySignal()
   const headers = new Headers(init.headers)
-  for (const [name, value] of Object.entries(authHeader())) if (!headers.has(name)) headers.set(name, value)
   if (init.body && !(init.body instanceof FormData)) headers.set('content-type', 'application/json')
   const response = await fetch(lessonUrl(`api${path}`), { ...init, headers, credentials: 'same-origin', cache: 'no-store', signal })
   signal.throwIfAborted()
@@ -93,11 +50,6 @@ async function completeTask(path: string, body: unknown): Promise<{ task_id: str
 }
 export const api = {
   meta: () => request<Meta>('/meta'),
-  checkAccount: (account: string) => request<AccountCheck>('/auth/account/check', { method: 'POST', body: JSON.stringify({ account }) }),
-  firstLogin: (payload: { account: string; password: string; display_name?: string }) =>
-    request<AuthSession>('/auth/first-login', { method: 'POST', body: JSON.stringify(payload) }),
-  login: (payload: { account: string; password: string }) =>
-    request<AuthSession>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   upload(file: Blob, filename: string, opts: { sampleId?: string | null; phash: string; isExam: boolean; cropped?: boolean }, onProgress?: (pct: number) => void): Promise<any> {
     const epoch = identityVersion(), signal = identitySignal()
     return new Promise((resolve, reject) => {
@@ -105,13 +57,10 @@ export const api = {
       if (opts.sampleId) form.append('sample_id', opts.sampleId)
       form.append('phash', opts.phash)
       form.append('is_exam_question', String(opts.isExam))
-      // 客户端已框选/旋转：服务端据此留痕（不做二次裁切）
       if (opts.cropped) form.append('cropped', 'true')
       form.append('file', file, filename)
       const xhr = new XMLHttpRequest()
       xhr.open('POST', lessonUrl('api/uploads' + (opts.sampleId ? `?sample_id=${encodeURIComponent(opts.sampleId)}` : '')))
-      const token = getAuthToken()
-      if (token) xhr.setRequestHeader('authorization', `Bearer ${token}`)
       const abort = () => xhr.abort()
       const cleanup = () => signal.removeEventListener('abort', abort)
       xhr.upload.onprogress = event => {
@@ -173,56 +122,29 @@ export const api = {
     const result = await request<{ url: string; expires_in: number }>(`/images/${encodeURIComponent(id)}/sign`)
     return { ...result, url: lessonUrl(result.url) }
   },
-  /** 复制错题：题干与标准解由服务端带出，只需补新步骤 */
-  copyRecord: (taskId: string) =>
-    request<{
-      copy_id: string
-      grade_task_id: string
-      stem: string
-      knowledge_points: string[]
-      source: any
-      method: string
-      node_count: number
-      notice: string
-    }>(`/records/${encodeURIComponent(taskId)}/copy`, { method: 'POST' }),
+  copyRecord: (taskId: string) => request<{
+    copy_id: string; grade_task_id: string; stem: string; knowledge_points: string[]
+    source: any; method: string; node_count: number; notice: string
+  }>(`/records/${encodeURIComponent(taskId)}/copy`, { method: 'POST' }),
   copySubmit: (copyId: string, steps: { text: string; latex: string | null }[], student_note = '') =>
     request<{ copy_id: string; grade_task_id: string; task_id: string; grading: any; copy_count: number }>(
-      `/copies/${encodeURIComponent(copyId)}/submit`,
-      { method: 'POST', body: JSON.stringify({ steps, student_note }) },
+      `/copies/${encodeURIComponent(copyId)}/submit`, { method: 'POST', body: JSON.stringify({ steps, student_note }) },
     ),
   exportData: () => request<any>('/export'),
-
-  /* ------------------------------- PDF 归档 ------------------------------- */
-
-  pdfSingle: (gradeTaskId: string) =>
-    request<PdfRecordView>('/pdf/single', { method: 'POST', body: JSON.stringify({ grade_task_id: gradeTaskId }) }),
-
+  pdfSingle: (gradeTaskId: string) => request<PdfRecordView>('/pdf/single', { method: 'POST', body: JSON.stringify({ grade_task_id: gradeTaskId }) }),
   pdfBundle: (payload: { grade_task_ids?: string[]; labels?: string[]; days?: number; limit?: number }) =>
     request<PdfRecordView>('/pdf/bundle', { method: 'POST', body: JSON.stringify(payload) }),
-
   pdfMeta: (pdfId: string) => request<PdfRecordView>(`/pdf/${encodeURIComponent(pdfId)}/meta`),
-
-  pdfRetry: (pdfId: string) =>
-    request<PdfRecordView>(`/pdf/${encodeURIComponent(pdfId)}/retry`, { method: 'POST', body: '{}' }),
-
-  /**
-   * 下载归档文件：必须走 fetch + blob。
-   * 本仓库的身份由宿主以同源 Cookie / 请求上下文提供，`<a href>` 直接跳转不会带上必要的同源凭证，
-   * 且无法复用身份变化（切账号）的中断逻辑。
-   */
+  pdfRetry: (pdfId: string) => request<PdfRecordView>(`/pdf/${encodeURIComponent(pdfId)}/retry`, { method: 'POST', body: '{}' }),
   async pdfDownload(pdfId: string, filename: string): Promise<void> {
-    const epoch = identityVersion()
-    const signal = identitySignal()
-    const response = await fetch(lessonUrl(`api/pdf/${encodeURIComponent(pdfId)}`), {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: authHeader(),
-      signal,
-    })
+    const epoch = identityVersion(), signal = identitySignal()
+    const response = await fetch(lessonUrl(`api/pdf/${encodeURIComponent(pdfId)}`), { cache: 'no-store', credentials: 'same-origin', signal })
     signal.throwIfAborted()
     if (epoch !== identityVersion()) throw new ApiError(409, 'IDENTITY_CHANGED', '身份已变化，请重新操作')
     if (!response.ok) throw await parseError(response)
     const blob = await response.blob()
+    signal.throwIfAborted()
+    if (epoch !== identityVersion()) throw new ApiError(409, 'IDENTITY_CHANGED', '身份已变化，请重新操作')
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
@@ -231,7 +153,6 @@ export const api = {
     setTimeout(() => URL.revokeObjectURL(url), 4000)
   },
 }
-
 export interface PdfRecordView {
   pdf_id: string
   status: 'ok' | 'html_only' | 'rendering' | 'failed' | 'deleted'
@@ -255,7 +176,6 @@ export interface ModelsHealth {
   mode: 'mock' | 'live'; live_ready: boolean; checked_at: string
   providers: { role: string; label: string; model: string; configured: boolean; status: 'ok' | 'unconfigured' | 'failed' | 'mock' | 'unverified'; latency_ms?: number; error?: string }[]
 }
-/** 新任务在提交请求返回前已完成；保留旧调用方使用的接口，并兼容读取历史任务。 */
 export async function pollTask(task_id: string, onTick: (task: TaskState) => void, intervalMs = 550): Promise<TaskState> {
   const epoch = identityVersion(), started = Date.now()
   for (;;) {
