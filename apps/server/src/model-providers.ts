@@ -1,5 +1,5 @@
 import { ApiError } from './lib/errors'
-import type { ModelMessage } from './host'
+import { lessonRequests, platformCompletion, type ModelMessage } from './host'
 import {
   asrConfigured as configured,
   completeForRole as complete,
@@ -11,33 +11,21 @@ import {
   providerLabelForRole as providerLabelOf,
   publicModelList,
   resolveAlias,
-  targetsForRole,
-  transcribeForRole,
+  targetsForRole as standaloneTargets,
+  transcribeForRole as standaloneTranscribe,
 } from './modules/model-gateway'
 import type { AsrInput, AsrResult, ChatRole, ModelRole, ProbeResult } from './modules/model-gateway'
 
-/**
- * 兼容门面：保留旧导出名与签名，内部全部转发到 modules/model-gateway。
- * gateway/*、routes/asr.ts、routes/meta.ts 依赖这些导出名，不要删除。
- */
 export type { ModelRole, AsrInput, AsrResult, ProbeResult }
-export { targetsForRole, resolveAlias, listAliases, publicModelList, transcribeForRole }
+export { resolveAlias, listAliases, publicModelList }
 
-export function providerFor(role: ModelRole) {
-  return providerOf(role)
-}
-
-export function modelForRole(role: ModelRole): string {
-  return modelOf(role)
-}
-
-export function providerLabelForRole(role: ModelRole): string {
-  return providerLabelOf(role)
-}
-
-export function asrConfigured(): boolean {
-  return configured()
-}
+// 主课件请求不能选择供应商或回退直连；独立 API 入口仍显式使用原网关。
+function hosted(): boolean { return Boolean(lessonRequests.getStore()) }
+export function targetsForRole(role: ModelRole) { return hosted() ? [] : standaloneTargets(role) }
+export function providerFor(role: ModelRole) { return hosted() ? null : providerOf(role) }
+export function modelForRole(role: ModelRole): string { return hosted() ? (role === 'asr' ? 'unavailable' : 'platform-selected') : modelOf(role) }
+export function providerLabelForRole(role: ModelRole): string { return hosted() ? '宿主模型服务' : providerLabelOf(role) }
+export function asrConfigured(): boolean { return !hosted() && configured() }
 
 export interface CompleteOptionsCompat {
   signal?: AbortSignal
@@ -45,7 +33,6 @@ export interface CompleteOptionsCompat {
   temperature?: number
   requestId?: string
 }
-
 export async function completeForRole(
   role: ModelRole,
   messages: ModelMessage[],
@@ -54,30 +41,35 @@ export async function completeForRole(
   opts: CompleteOptionsCompat = {},
 ): Promise<string> {
   if (role === 'asr') throw new ApiError(400, 'BAD_ROLE', 'asr 不支持文本对话调用')
-  return complete(role as ChatRole, messages, maxTokens, timeoutMs, opts)
+  if (hosted()) {
+    opts.signal?.throwIfAborted()
+    return platformCompletion(messages, maxTokens, timeoutMs)
+  }
+  return complete(role, messages, maxTokens, timeoutMs, opts)
 }
-
 export async function probeRole(role: ModelRole): Promise<ProbeResult> {
-  if (role === 'asr') {
-    const r = await probeAsrImpl()
-    return {
-      role: 'asr',
-      provider: '硅基流动',
-      model: r.model,
-      configured: r.configured,
-      ok: r.ok,
-      ms: r.ms,
-      ...(r.error ? { error: r.error } : {}),
+  if (hosted()) {
+    if (role === 'asr') return { role, provider: '宿主模型服务', model: 'unavailable', configured: false, ok: false, ms: 0, error: '平台契约不提供语音转写' }
+    const started = Date.now()
+    try {
+      await platformCompletion([{ role: 'user', content: 'ping' }], 1, 12000)
+      return { role, provider: '宿主模型服务', model: 'platform-selected', configured: true, ok: true, ms: Date.now() - started }
+    } catch {
+      return { role, provider: '宿主模型服务', model: 'platform-selected', configured: true, ok: false, ms: Date.now() - started, error: '平台模型暂时不可用，请稍后重试' }
     }
   }
-  return probeRoleImpl(role as ChatRole)
+  if (role === 'asr') {
+    const r = await probeAsrImpl()
+    return { role: 'asr', provider: '硅基流动', model: r.model, configured: r.configured, ok: r.ok, ms: r.ms, ...(r.error ? { error: r.error } : {}) }
+  }
+  return probeRoleImpl(role)
 }
-
 export async function probeAsr(): Promise<{ configured: boolean; ok: boolean; ms: number; error?: string; model: string }> {
+  if (hosted()) return { configured: false, ok: false, ms: 0, model: 'unavailable', error: '平台契约不提供语音转写' }
   return probeAsrImpl()
 }
-
-/** 与旧 transcribeAudio 签名兼容：返回 { text, model, provider } */
-export async function transcribeAudio(input: AsrInput): Promise<AsrResult> {
-  return transcribeForRole(input)
+export async function transcribeForRole(input: AsrInput): Promise<AsrResult> {
+  if (hosted()) throw new ApiError(503, 'ASR_UNAVAILABLE', '平台暂不提供语音转写，请使用文字作答')
+  return standaloneTranscribe(input)
 }
+export async function transcribeAudio(input: AsrInput): Promise<AsrResult> { return transcribeForRole(input) }

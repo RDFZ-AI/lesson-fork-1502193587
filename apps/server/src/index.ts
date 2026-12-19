@@ -1,9 +1,7 @@
 import { buildApp } from './app'
-import { env } from './env'
-import { runtime, lessonRequests, withDataRoot, withRequestIdentity } from './host'
+import { runtime, lessonRequests } from './host'
 import { withRepository, closeRepositories } from './store/db'
-import { requireUser } from './auth'
-import { localUserDataRoot, resolveLocalUserFromAuthHeader } from './local-auth'
+import { requireUser, sessionUser } from './auth'
 import { ApiError } from './lib/errors'
 import { logger } from './lib/logger'
 
@@ -34,60 +32,54 @@ async function readBody(request: Request): Promise<Buffer | undefined> {
   }
   return Buffer.concat(chunks)
 }
-const publicGets = new Set(['/api/meta', '/api/bank/graph', '/api/bank/questions', '/api/labels', '/api/auth/me'])
-const publicPosts = new Set(['/api/auth/account/check', '/api/auth/first-login', '/api/auth/login'])
+const publicGets = new Set(['/api/meta', '/api/bank/graph', '/api/bank/questions', '/api/labels'])
 runtime.startLessonApplication(async (input) => lessonRequests.run(input, async () => {
   const pathname = '/' + input.pathSegments.join('/')
   if (pathname === '/api/health' && input.request.method === 'GET') {
     return json({ ok: true, storage: 'json', mode: 'live' })
   }
   try {
-    // 本地账号令牌（Authorization: Bearer）优先；没有时再用宿主注入的 student 身份。
-    // AUTH_MODE=platform 时完全停用本地令牌解析，只认宿主身份。
-    const localUser = env.authMode === 'local+platform'
-      ? resolveLocalUserFromAuthHeader(input.request.headers.get('authorization'))
-      : null
-    return await withRequestIdentity(localUser, async () => {
-      const dispatch = async () => {
-        input.request.signal.throwIfAborted()
-        const headers: Record<string, string> = {}
-        input.request.headers.forEach((value, name) => {
-          if (!['host', 'content-length', 'authorization'].includes(name)) headers[name] = value
-        })
-        const result = await app.inject({
-          method: input.request.method as 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS',
-          url: pathname + new URL(input.request.url).search,
-          headers,
-          payload: await readBody(input.request),
-        })
-        input.request.signal.throwIfAborted()
-        const responseHeaders = new Headers()
-        for (const [name, value] of Object.entries(result.headers)) {
-          if (value !== undefined && !['content-length', 'transfer-encoding', 'connection'].includes(name)) {
-            responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : String(value))
-          }
+    if (pathname === '/api/auth/me' && input.request.method === 'GET') {
+      const user = sessionUser()
+      return json({ user, auth: user ? 'host' : null })
+    }
+    // 宿主入口显式使用平台身份。独立账号、外部 API 和全局题库维护
+    // 保留原模块，但不能从课件入口绕过请求身份及数据作用域。
+    if (pathname.startsWith('/api/auth/') || pathname === '/api/keys' || pathname.startsWith('/api/keys/') || pathname === '/api/admin' || pathname.startsWith('/api/admin/') || pathname === '/api/archive/claim') {
+      throw new ApiError(410, 'HOST_IDENTITY_REQUIRED', '此入口由平台管理身份，不提供本地账号、密钥或全局管理操作')
+    }
+    const dispatch = async () => {
+      input.request.signal.throwIfAborted()
+      const headers: Record<string, string> = {}
+      input.request.headers.forEach((value, name) => {
+        if (!['host', 'content-length', 'authorization', 'x-api-key'].includes(name)) headers[name] = value
+      })
+      const result = await app.inject({
+        method: input.request.method as 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS',
+        url: pathname + new URL(input.request.url).search,
+        headers,
+        payload: await readBody(input.request),
+      })
+      input.request.signal.throwIfAborted()
+      const responseHeaders = new Headers()
+      for (const [name, value] of Object.entries(result.headers)) {
+        if (value !== undefined && !['content-length', 'transfer-encoding', 'connection'].includes(name)) {
+          responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : String(value))
         }
-        responseHeaders.set('cache-control', 'private, no-store')
-        responseHeaders.set('x-content-type-options', 'nosniff')
-        return new Response(result.statusCode === 204 ? null : new Uint8Array(result.rawPayload), {
-          status: result.statusCode,
-          headers: responseHeaders,
-        })
       }
-      const isPublic =
-        (input.request.method === 'GET' && publicGets.has(pathname)) ||
-        (input.request.method === 'POST' && publicPosts.has(pathname))
-      if (isPublic) return await dispatch()
-      requireUser()
-      if (localUser) {
-        const root = localUserDataRoot(localUser.user_id)
-        return await withDataRoot(root, () => withRepository(root, dispatch))
-      }
-      const root = input.context.dataScope?.dataRoot
-      if (!root) throw new ApiError(403, 'DATA_SCOPE_REQUIRED', '数据操作缺少有效作用域')
-      // withRepository 只在读取快照和合并落盘时获取写锁；业务与模型调用在锁外运行。
-      return await withRepository(root, dispatch)
-    })
+      responseHeaders.set('cache-control', 'private, no-store')
+      responseHeaders.set('x-content-type-options', 'nosniff')
+      return new Response(result.statusCode === 204 ? null : new Uint8Array(result.rawPayload), {
+        status: result.statusCode,
+        headers: responseHeaders,
+      })
+    }
+    if (input.request.method === 'GET' && publicGets.has(pathname)) return await dispatch()
+    requireUser()
+    const root = input.context.dataScope?.dataRoot
+    if (!root) throw new ApiError(403, 'DATA_SCOPE_REQUIRED', '数据操作缺少有效作用域')
+    // 模型和其他耗时处理在写锁外，只有快照读取及最终合并持短锁。
+    return await withRepository(root, dispatch)
   } catch (error) {
     if (error instanceof ApiError) return json({ error: { code: error.code, message: error.message, hint: error.hint ?? null } }, error.status)
     if (input.request.signal.aborted) return json({ error: { code: 'CANCELLED', message: '请求已取消' } }, 499)
